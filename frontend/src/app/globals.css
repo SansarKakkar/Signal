@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+:root {
+  --signal-blue: #2c6bed;
+  --signal-blue-hover: #1f5bd6;
+  --bg-rail: #ececef;
+  --bg-sidebar: #f6f6f7;
+  --bg-chat: #ffffff;
+  --bg-hover: #ebebee;
+  --bg-active-chat: #e3e4e8;
+  --bg-input: #f0f0f2;
+  --bubble-incoming: #e9e9eb;
+  --bubble-outgoing: #2c6bed;
+  --text-primary: #1b1b1f;
+  --text-secondary: #686870;
+  --border-hairline: #e4e4e7;
+}
+
+.dark {
+  --signal-blue: #3a76f0;
+  --signal-blue-hover: #4b84f5;
+  --bg-rail: #121214;
+  --bg-sidebar: #18181b;
+  --bg-chat: #121214;
+  --bg-hover: #252529;
+  --bg-active-chat: #2c2c31;
+  --bg-input: #252529;
+  --bubble-incoming: #2a2a2e;
+  --bubble-outgoing: #3a76f0;
+  --text-primary: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --border-hairline: #27272a;
+}
+
+body {
+  background-color: var(--bg-chat);
+  color: var(--text-primary);
+  font-family: "Segoe UI", Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+}

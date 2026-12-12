@@ -1,0 +1,52 @@
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.database import AsyncSessionLocal, get_db, init_db
+from app.models import Contact, Conversation, Message, User
+from app.seed import seed_database
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Initialize database tables and seed sample data on application startup."""
+    await init_db()
+    async with AsyncSessionLocal() as session:
+        await seed_database(session)
+    yield
+
+
+app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/api/health")
+async def health_check() -> dict[str, str]:
+    """Simple liveness endpoint to verify the API server is running."""
+    return {"status": "ok", "service": settings.app_name}
+
+
+@app.get("/api/debug/seed-summary")
+async def seed_summary(db: AsyncSession = Depends(get_db)) -> dict[str, int]:
+    """Return row counts for core tables to verify database initialization and seeding."""
+    users = await db.scalar(select(func.count()).select_from(User)) or 0
+    contacts = await db.scalar(select(func.count()).select_from(Contact)) or 0
+    conversations = await db.scalar(select(func.count()).select_from(Conversation)) or 0
+    messages = await db.scalar(select(func.count()).select_from(Message)) or 0
+    return {
+        "users": users,
+        "contacts": contacts,
+        "conversations": conversations,
+        "messages": messages,
+    }
