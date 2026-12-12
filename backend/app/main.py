@@ -9,6 +9,8 @@ from app.config import settings
 from app.database import AsyncSessionLocal, get_db, init_db
 from app.models import Contact, Conversation, Message, User
 from app.routers.auth import router as auth_router
+from app.routers.contacts import router as contacts_router
+from app.routers.conversations import router as conversations_router
 from app.seed import seed_database
 
 
@@ -32,6 +34,8 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(contacts_router)
+app.include_router(conversations_router)
 
 
 @app.get("/api/health")

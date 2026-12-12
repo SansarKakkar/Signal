@@ -16,7 +16,7 @@ export interface OtpRequestResponse {
   mock_otp_hint: string;
 }
 
-export interface AuthTokenResponse {
+export interface AuthSessionResponse {
   access_token: string;
   token_type: string;
   user: User;

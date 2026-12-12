@@ -13,9 +13,7 @@ class Settings(BaseSettings):
         "http://127.0.0.1:3001",
     ]
     mock_otp: str = "123456"
-    jwt_secret: str = "signal-clone-dev-secret-change-in-production"
-    jwt_algorithm: str = "HS256"
-    jwt_expire_minutes: int = 60 * 24 * 7
+    session_expire_days: int = 7
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

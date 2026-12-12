@@ -46,8 +46,8 @@ class DemoLoginRequest(BaseModel):
     user_id: str
 
 
-class AuthTokenResponse(BaseModel):
-    """JWT access token paired with the authenticated user's profile."""
+class AuthSessionResponse(BaseModel):
+    """Opaque session token paired with the authenticated user's profile."""
 
     access_token: str
     token_type: str = "bearer"
@@ -63,3 +63,61 @@ class ProfileUpdateRequest(BaseModel):
     username: str | None = Field(default=None, max_length=64)
     avatar_url: str | None = Field(default=None, max_length=500000)
     avatar_color: str | None = Field(default=None, max_length=16)
+
+
+class ContactCreateRequest(BaseModel):
+    """Payload for adding an existing Signal user to contacts by phone or username."""
+
+    identifier: str = Field(min_length=2, max_length=64)
+    nickname: str | None = Field(default=None, max_length=120)
+
+
+class ContactPublic(BaseModel):
+    """Saved contact entry with the target user's public profile and presence."""
+
+    id: str
+    nickname: str | None = None
+    created_at: datetime
+    user: UserPublic
+
+
+class UserSearchResult(BaseModel):
+    """Registered Signal user returned by search, annotated with contact status."""
+
+    user: UserPublic
+    is_contact: bool
+
+
+class DirectConversationRequest(BaseModel):
+    """Payload for opening or creating a 1-on-1 conversation with a user."""
+
+    user_id: str
+
+
+class MessagePreview(BaseModel):
+    """Compact preview of the latest message shown in the conversation list."""
+
+    id: str
+    sender_id: str | None = None
+    sender_name: str | None = None
+    type: str
+    body: str
+    status: str
+    created_at: datetime
+
+
+class ConversationSummary(BaseModel):
+    """Conversation row rendered in the Signal left-hand Chats list."""
+
+    id: str
+    type: str
+    title: str
+    avatar_url: str | None = None
+    avatar_color: str = "#3A76F0"
+    is_online: bool = False
+    last_seen_at: datetime | None = None
+    other_user: UserPublic | None = None
+    member_count: int = 1
+    unread_count: int = 0
+    last_message: MessagePreview | None = None
+    updated_at: datetime

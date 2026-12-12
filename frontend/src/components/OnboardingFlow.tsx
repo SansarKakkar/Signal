@@ -24,13 +24,14 @@ const AVATAR_SWATCHES = [
 ];
 
 export function OnboardingFlow() {
-  const { setSession, setUser } = useAuth();
+  const { setSession } = useAuth();
 
   const [step, setStep] = useState<Step>("identifier");
   const [identifier, setIdentifier] = useState("");
   const [isNewUser, setIsNewUser] = useState(false);
   const [otpHint, setOtpHint] = useState("123456");
   const [otp, setOtp] = useState("");
+  const [pendingToken, setPendingToken] = useState<string | null>(null);
 
   // Profile step state (used after new-user registration)
   const [displayName, setDisplayName] = useState("");
@@ -73,12 +74,14 @@ export function OnboardingFlow() {
     setError(null);
     try {
       const res = await verifyOtp(identifier, otp);
-      setSession(res.access_token, res.user);
       if (res.is_new_user) {
+        setPendingToken(res.access_token);
         setDisplayName(res.user.display_name);
         setUsername(res.user.username ?? "");
         setAvatarColor(res.user.avatar_color);
         setStep("profile");
+      } else {
+        setSession(res.access_token, res.user);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid code.");
@@ -93,14 +96,19 @@ export function OnboardingFlow() {
     setBusy(true);
     setError(null);
     try {
-      const updated = await updateProfile({
-        display_name: displayName.trim(),
-        about: about.trim(),
-        username: username.trim() || undefined,
-        avatar_color: avatarColor,
-        avatar_url: avatarUrl,
-      });
-      setUser(updated);
+      const updated = await updateProfile(
+        {
+          display_name: displayName.trim(),
+          about: about.trim(),
+          username: username.trim() || undefined,
+          avatar_color: avatarColor,
+          avatar_url: avatarUrl,
+        },
+        pendingToken ?? undefined
+      );
+      if (pendingToken) {
+        setSession(pendingToken, updated);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save profile.");
     } finally {

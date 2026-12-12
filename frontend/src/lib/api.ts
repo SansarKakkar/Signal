@@ -1,14 +1,19 @@
 import type {
-  AuthTokenResponse,
+  AuthSessionResponse,
   OtpRequestResponse,
   ProfileUpdatePayload,
   User,
 } from "@/types/auth";
+import type {
+  Contact,
+  ConversationSummary,
+  UserSearchResult,
+} from "@/types/chat";
 
 const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+  process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8001";
 
-export const TOKEN_STORAGE_KEY = "signal_access_token";
+export const TOKEN_STORAGE_KEY = "signal_session_token";
 
 export interface HealthResponse {
   status: string;
@@ -23,7 +28,7 @@ export interface SeedSummaryResponse {
 }
 
 /**
- * Typed wrapper around fetch that attaches the stored Bearer JWT when present.
+ * Typed wrapper around fetch that attaches the stored Bearer session token from localStorage.
  */
 export async function apiFetch<T>(
   path: string,
@@ -82,7 +87,7 @@ export const verifyOtp = (
   otp: string,
   displayName?: string
 ) =>
-  apiFetch<AuthTokenResponse>("/api/auth/verify-otp", {
+  apiFetch<AuthSessionResponse>("/api/auth/verify-otp", {
     method: "POST",
     body: JSON.stringify({
       identifier,
@@ -94,7 +99,7 @@ export const verifyOtp = (
 export const getDemoUsers = () => apiFetch<User[]>("/api/auth/demo-users");
 
 export const demoLogin = (userId: string) =>
-  apiFetch<AuthTokenResponse>("/api/auth/demo-login", {
+  apiFetch<AuthSessionResponse>("/api/auth/demo-login", {
     method: "POST",
     body: JSON.stringify({ user_id: userId }),
   });
@@ -102,13 +107,59 @@ export const demoLogin = (userId: string) =>
 export const getMe = (token?: string) =>
   apiFetch<User>("/api/auth/me", {}, token);
 
-export const updateProfile = (payload: ProfileUpdatePayload) =>
-  apiFetch<User>("/api/auth/profile", {
-    method: "PUT",
-    body: JSON.stringify(payload),
-  });
+export const updateProfile = (
+  payload: ProfileUpdatePayload,
+  explicitToken?: string
+) =>
+  apiFetch<User>(
+    "/api/auth/profile",
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    },
+    explicitToken
+  );
 
 export const logoutApi = () =>
   apiFetch<{ status: string }>("/api/auth/logout", {
     method: "POST",
+  });
+
+// Contacts & User Search endpoints
+export const getContacts = () => apiFetch<Contact[]>("/api/contacts");
+
+export const addContact = (identifier: string, nickname?: string) =>
+  apiFetch<Contact>("/api/contacts", {
+    method: "POST",
+    body: JSON.stringify({
+      identifier,
+      nickname: nickname || undefined,
+    }),
+  });
+
+export const deleteContact = (contactId: string) =>
+  apiFetch<{ status: string }>(`/api/contacts/${contactId}`, {
+    method: "DELETE",
+  });
+
+export const searchUsers = (q = "") =>
+  apiFetch<UserSearchResult[]>(
+    `/api/users/search?q=${encodeURIComponent(q)}`
+  );
+
+// Conversations endpoints
+export const getConversations = (q = "", unreadOnly = false) => {
+  const params = new URLSearchParams();
+  if (q.trim()) params.set("q", q.trim());
+  if (unreadOnly) params.set("unread_only", "true");
+  const qs = params.toString();
+  return apiFetch<ConversationSummary[]>(
+    `/api/conversations${qs ? `?${qs}` : ""}`
+  );
+};
+
+export const openDirectConversation = (userId: string) =>
+  apiFetch<ConversationSummary>("/api/conversations/direct", {
+    method: "POST",
+    body: JSON.stringify({ user_id: userId }),
   });

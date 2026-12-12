@@ -8,9 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.database import get_db
-from app.models import Conversation, ConversationMember, User
+from app.models import Conversation, ConversationMember, User, UserSession
 from app.schemas import (
-    AuthTokenResponse,
+    AuthSessionResponse,
     DemoLoginRequest,
     OtpRequest,
     OtpRequestResponse,
@@ -18,61 +18,12 @@ from app.schemas import (
     ProfileUpdateRequest,
     UserPublic,
 )
-from app.security import create_access_token, get_current_user
+from app.security import create_session_token, get_current_session, get_current_user
+from app.utils import find_user_by_identifier
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 AVATAR_COLORS = ["#3A76F0", "#7C5CFC", "#0E9F6E", "#E02424", "#D97706", "#0891B2"]
-
-
-def _normalize_identifier(raw: str) -> tuple[str | None, str | None]:
-    """
-    Determine whether the identifier is a phone number or @username.
-
-    Returns (phone_number, username).
-    """
-    cleaned = raw.strip()
-    if cleaned.startswith("@"):
-        return None, cleaned[1:].strip().lower()
-
-    # If it contains letters (other than leading +), treat it as a username.
-    if any(ch.isalpha() for ch in cleaned):
-        return None, cleaned.lower()
-
-    # Normalize spacing around phone numbers while keeping + if provided.
-    compact = " ".join(cleaned.split())
-    return compact, None
-
-
-def _phone_digits(value: str) -> str:
-    """Strip non-digit characters for lenient phone number lookup."""
-    return "".join(ch for ch in value if ch.isdigit())
-
-
-async def _find_user_by_identifier(
-    db: AsyncSession, identifier: str
-) -> tuple[User | None, str | None, str | None]:
-    """Look up an existing user by phone number (exact or digit-match) or username."""
-    phone, username = _normalize_identifier(identifier)
-
-    if username:
-        user = await db.scalar(select(User).where(User.username == username))
-        return user, None, username
-
-    if phone:
-        # First check exact match, then fallback to digits-only comparison across users.
-        user = await db.scalar(select(User).where(User.phone_number == phone))
-        if user:
-            return user, phone, None
-
-        target_digits = _phone_digits(phone)
-        if target_digits:
-            all_users = (await db.scalars(select(User))).all()
-            for candidate in all_users:
-                if _phone_digits(candidate.phone_number) == target_digits:
-                    return candidate, candidate.phone_number, None
-
-    return None, phone, username
 
 
 def _synthetic_phone_from_username(username: str) -> str:
@@ -107,7 +58,7 @@ async def request_otp(
     db: AsyncSession = Depends(get_db),
 ) -> OtpRequestResponse:
     """Mock OTP dispatch: checks if account exists and returns the fixed demo OTP hint."""
-    user, _, _ = await _find_user_by_identifier(db, payload.identifier)
+    user, _, _ = await find_user_by_identifier(db, payload.identifier)
     return OtpRequestResponse(
         identifier=payload.identifier.strip(),
         is_new_user=user is None,
@@ -115,12 +66,12 @@ async def request_otp(
     )
 
 
-@router.post("/verify-otp", response_model=AuthTokenResponse)
+@router.post("/verify-otp", response_model=AuthSessionResponse)
 async def verify_otp(
     payload: OtpVerifyRequest,
     db: AsyncSession = Depends(get_db),
-) -> AuthTokenResponse:
-    """Verify the mocked OTP and log in or register the user with a JWT."""
+) -> AuthSessionResponse:
+    """Verify the mocked OTP and log in or register the user with a DB session token."""
     if payload.otp.strip() != settings.mock_otp:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -128,7 +79,7 @@ async def verify_otp(
         )
 
     now = datetime.now(timezone.utc)
-    user, phone, username = await _find_user_by_identifier(db, payload.identifier)
+    user, phone, username = await find_user_by_identifier(db, payload.identifier)
     is_new_user = False
 
     if user is None:
@@ -155,11 +106,11 @@ async def verify_otp(
         user.is_online = True
         user.last_seen_at = now
 
+    token = await create_session_token(db, user.id)
     await db.commit()
     await db.refresh(user)
 
-    token = create_access_token(user.id)
-    return AuthTokenResponse(
+    return AuthSessionResponse(
         access_token=token,
         user=UserPublic.model_validate(user),
         is_new_user=is_new_user,
@@ -173,12 +124,12 @@ async def list_demo_users(db: AsyncSession = Depends(get_db)) -> list[UserPublic
     return [UserPublic.model_validate(u) for u in users]
 
 
-@router.post("/demo-login", response_model=AuthTokenResponse)
+@router.post("/demo-login", response_model=AuthSessionResponse)
 async def demo_login(
     payload: DemoLoginRequest,
     db: AsyncSession = Depends(get_db),
-) -> AuthTokenResponse:
-    """Issue a JWT directly for a selected seeded user account."""
+) -> AuthSessionResponse:
+    """Issue a DB session token directly for a selected seeded user account."""
     user = await db.scalar(select(User).where(User.id == payload.user_id))
     if not user:
         raise HTTPException(
@@ -188,11 +139,12 @@ async def demo_login(
 
     user.is_online = True
     user.last_seen_at = datetime.now(timezone.utc)
+    token = await create_session_token(db, user.id)
     await db.commit()
     await db.refresh(user)
 
-    return AuthTokenResponse(
-        access_token=create_access_token(user.id),
+    return AuthSessionResponse(
+        access_token=token,
         user=UserPublic.model_validate(user),
         is_new_user=False,
     )
@@ -246,11 +198,13 @@ async def update_profile(
 
 @router.post("/logout")
 async def logout(
+    session_row: UserSession = Depends(get_current_session),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
-    """Mark the current user offline on logout."""
+    """Revoke the current session token from SQLite and mark the user offline."""
     current_user.is_online = False
     current_user.last_seen_at = datetime.now(timezone.utc)
+    await db.delete(session_row)
     await db.commit()
     return {"status": "logged_out"}
