@@ -13,7 +13,6 @@ class Base(DeclarativeBase):
 
 engine = create_async_engine(
     settings.database_url,
-    echo=False,
     connect_args={"check_same_thread": False},
 )
 
