@@ -1,27 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { ChatListSidebar } from "@/components/ChatListSidebar";
+import { ChatPane } from "@/components/ChatPane";
 import { LeftRail, type RailTab } from "@/components/LeftRail";
 import { NewChatModal } from "@/components/NewChatModal";
-import {
-  GroupAvatarIcon,
-  LockIcon,
-  MoreDotsIcon,
-  NoteToSelfIcon,
-  PhoneIcon,
-  SearchIcon,
-  VerifiedCheckIcon,
-  VideoIcon,
-} from "@/components/SignalIcons";
+import { LockIcon, PhoneIcon } from "@/components/SignalIcons";
 import { useAuth } from "@/context/AuthContext";
-import { getConversations } from "@/lib/api";
-import { formatPresence } from "@/lib/time";
-import type { ConversationSummary } from "@/types/chat";
+import {
+  getConversations,
+  getMessages,
+  getWebSocketUrl,
+  markConversationRead,
+  sendMessageRest,
+} from "@/lib/api";
+import type {
+  ConversationSummary,
+  MessageItem,
+  WsServerEvent,
+} from "@/types/chat";
 
 export function SignalShell() {
-  const { user, signOut } = useAuth();
+  const { user, token, signOut } = useAuth();
 
   const [activeTab, setActiveTab] = useState<RailTab>("chats");
   const [sidebarVisible, setSidebarVisible] = useState(true);
@@ -31,6 +32,26 @@ export function SignalShell() {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showNewChat, setShowNewChat] = useState(false);
+
+  // Feature 4: Real-time chat state
+  const [messages, setMessages] = useState<MessageItem[]>([]);
+  const [messagesLoading, setMessagesLoading] = useState(false);
+  const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
+  const [unreadDividerCount, setUnreadDividerCount] = useState(0);
+  const [typingByConv, setTypingByConv] = useState<
+    Record<string, Record<string, string>>
+  >({});
+  const [wsConnected, setWsConnected] = useState(false);
+
+  const wsRef = useRef<WebSocket | null>(null);
+  const selectedIdRef = useRef<string | null>(null);
+  const typingTimeoutsRef = useRef<Record<string, ReturnType<typeof setTimeout>>>(
+    {}
+  );
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
 
   const loadConversations = useCallback(async () => {
     try {
@@ -54,6 +75,263 @@ export function SignalShell() {
     return () => clearTimeout(timer);
   }, [loadConversations]);
 
+  // Load message history when switching conversations and mark incoming messages read.
+  useEffect(() => {
+    if (!selectedId || activeTab !== "chats") {
+      setMessages([]);
+      setFirstUnreadId(null);
+      setUnreadDividerCount(0);
+      return;
+    }
+
+    let cancelled = false;
+    setMessagesLoading(true);
+    setFirstUnreadId(null);
+    setUnreadDividerCount(0);
+
+    getMessages(selectedId)
+      .then((res) => {
+        if (cancelled) return;
+        setMessages(res.messages);
+        setFirstUnreadId(res.first_unread_message_id);
+        setUnreadDividerCount(res.unread_count);
+
+        if (res.unread_count > 0) {
+          const lastId = res.messages[res.messages.length - 1]?.id;
+          markConversationRead(selectedId, lastId).catch(() => {});
+          setConversations((prev) =>
+            prev.map((c) =>
+              c.id === selectedId ? { ...c, unread_count: 0 } : c
+            )
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setMessages([]);
+      })
+      .finally(() => {
+        if (!cancelled) setMessagesLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, activeTab]);
+
+  // Persistent WebSocket connection with automatic reconnect.
+  useEffect(() => {
+    if (!token || !user) return;
+
+    let disposed = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+
+    function connect() {
+      if (disposed || !token) return;
+      const ws = new WebSocket(getWebSocketUrl(token));
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (!disposed) setWsConnected(true);
+      };
+
+      ws.onclose = () => {
+        if (disposed) return;
+        setWsConnected(false);
+        wsRef.current = null;
+        reconnectTimer = setTimeout(connect, 2500);
+      };
+
+      ws.onerror = () => {
+        ws.close();
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data) as WsServerEvent;
+          handleWsEvent(payload);
+        } catch {
+          // Ignore malformed frames.
+        }
+      };
+    }
+
+    function handleWsEvent(event: WsServerEvent) {
+      if (event.type === "message.new") {
+        const msg = event.message;
+        const isCurrentChat = selectedIdRef.current === event.conversation_id;
+
+        if (isCurrentChat) {
+          setMessages((prev) => {
+            if (msg.client_temp_id) {
+              const idx = prev.findIndex((m) => m.id === msg.client_temp_id);
+              if (idx !== -1) {
+                const next = [...prev];
+                next[idx] = msg;
+                return next;
+              }
+            }
+            if (prev.some((m) => m.id === msg.id)) return prev;
+            return [...prev, msg];
+          });
+
+          if (msg.sender_id !== user?.id) {
+            wsRef.current?.send(
+              JSON.stringify({
+                type: "message.read",
+                conversation_id: event.conversation_id,
+                last_message_id: msg.id,
+              })
+            );
+          }
+        }
+
+        // Update conversation preview, unread count, and move thread to top.
+        setConversations((prev) => {
+          const exists = prev.some((c) => c.id === event.conversation_id);
+          if (!exists) {
+            loadConversations();
+            return prev;
+          }
+          const updated = prev.map((c) => {
+            if (c.id !== event.conversation_id) return c;
+            const incrementUnread =
+              !isCurrentChat && msg.sender_id !== user?.id ? 1 : 0;
+            return {
+              ...c,
+              unread_count: isCurrentChat ? 0 : c.unread_count + incrementUnread,
+              updated_at: msg.created_at,
+              last_message: {
+                id: msg.id,
+                sender_id: msg.sender_id,
+                sender_name: msg.sender_name,
+                type: msg.type,
+                body: msg.body,
+                status: msg.status,
+                created_at: msg.created_at,
+              },
+            };
+          });
+          updated.sort(
+            (a, b) =>
+              new Date(b.updated_at).getTime() -
+              new Date(a.updated_at).getTime()
+          );
+          return updated;
+        });
+
+        // Clear sender's typing indicator once their message arrives.
+        if (msg.sender_id) {
+          setTypingByConv((prev) => {
+            const convMap = prev[event.conversation_id];
+            if (!convMap || !convMap[msg.sender_id!]) return prev;
+            const nextConv = { ...convMap };
+            delete nextConv[msg.sender_id!];
+            return { ...prev, [event.conversation_id]: nextConv };
+          });
+        }
+      } else if (event.type === "message.delivered") {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === event.message_id && m.status === "sent"
+              ? { ...m, status: "delivered" }
+              : m
+          )
+        );
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === event.conversation_id &&
+            c.last_message?.id === event.message_id &&
+            c.last_message.status === "sent"
+              ? {
+                  ...c,
+                  last_message: { ...c.last_message, status: "delivered" },
+                }
+              : c
+          )
+        );
+      } else if (event.type === "message.read") {
+        if (selectedIdRef.current === event.conversation_id) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.sender_id === user?.id && m.status !== "read"
+                ? { ...m, status: "read" }
+                : m
+            )
+          );
+        }
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === event.conversation_id &&
+            c.last_message &&
+            c.last_message.sender_id === user?.id
+              ? { ...c, last_message: { ...c.last_message, status: "read" } }
+              : c
+          )
+        );
+      } else if (event.type === "typing.start" || event.type === "typing.stop") {
+        const key = `${event.conversation_id}:${event.user_id}`;
+        if (typingTimeoutsRef.current[key]) {
+          clearTimeout(typingTimeoutsRef.current[key]);
+        }
+
+        if (event.type === "typing.start") {
+          setTypingByConv((prev) => ({
+            ...prev,
+            [event.conversation_id]: {
+              ...(prev[event.conversation_id] ?? {}),
+              [event.user_id]: event.display_name,
+            },
+          }));
+          typingTimeoutsRef.current[key] = setTimeout(() => {
+            setTypingByConv((prev) => {
+              const convMap = prev[event.conversation_id];
+              if (!convMap) return prev;
+              const nextConv = { ...convMap };
+              delete nextConv[event.user_id];
+              return { ...prev, [event.conversation_id]: nextConv };
+            });
+          }, 3000);
+        } else {
+          setTypingByConv((prev) => {
+            const convMap = prev[event.conversation_id];
+            if (!convMap) return prev;
+            const nextConv = { ...convMap };
+            delete nextConv[event.user_id];
+            return { ...prev, [event.conversation_id]: nextConv };
+          });
+        }
+      } else if (event.type === "presence.update") {
+        setConversations((prev) =>
+          prev.map((c) => {
+            if (c.type !== "direct" || c.other_user?.id !== event.user_id) {
+              return c;
+            }
+            return {
+              ...c,
+              is_online: event.is_online,
+              last_seen_at: event.last_seen_at,
+              other_user: {
+                ...c.other_user,
+                is_online: event.is_online,
+                last_seen_at: event.last_seen_at,
+              },
+            };
+          })
+        );
+      }
+    }
+
+    connect();
+
+    return () => {
+      disposed = true;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      Object.values(typingTimeoutsRef.current).forEach(clearTimeout);
+      wsRef.current?.close();
+      wsRef.current = null;
+    };
+  }, [token, user, loadConversations]);
+
   const totalUnread = useMemo(
     () => conversations.reduce((sum, c) => sum + c.unread_count, 0),
     [conversations]
@@ -74,6 +352,88 @@ export function SignalShell() {
     setSelectedId(conv.id);
     setActiveTab("chats");
   }
+
+  async function handleSendMessage(body: string) {
+    if (!selectedConv || !user) return;
+    const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const nowIso = new Date().toISOString();
+
+    const optimistic: MessageItem = {
+      id: tempId,
+      conversation_id: selectedConv.id,
+      sender_id: user.id,
+      sender_name: user.display_name,
+      type: "text",
+      body,
+      reply_to_id: null,
+      attachment_url: null,
+      status: "sending",
+      created_at: nowIso,
+      client_temp_id: tempId,
+    };
+
+    setMessages((prev) => [...prev, optimistic]);
+    setConversations((prev) => {
+      const updated = prev.map((c) =>
+        c.id === selectedConv.id
+          ? {
+              ...c,
+              updated_at: nowIso,
+              last_message: {
+                id: tempId,
+                sender_id: user.id,
+                sender_name: user.display_name,
+                type: "text" as const,
+                body,
+                status: "sent" as const,
+                created_at: nowIso,
+              },
+            }
+          : c
+      );
+      updated.sort(
+        (a, b) =>
+          new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime()
+      );
+      return updated;
+    });
+
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({
+          type: "message.send",
+          conversation_id: selectedConv.id,
+          body,
+          client_temp_id: tempId,
+        })
+      );
+      return;
+    }
+
+    try {
+      const saved = await sendMessageRest(selectedConv.id, body, tempId);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === tempId ? saved : m))
+      );
+    } catch {
+      // Leave optimistic message visible if request fails; user can retry.
+    }
+  }
+
+  function handleTypingChange(isTyping: boolean) {
+    if (!selectedConv || !wsRef.current) return;
+    if (wsRef.current.readyState !== WebSocket.OPEN) return;
+    wsRef.current.send(
+      JSON.stringify({
+        type: isTyping ? "typing.start" : "typing.stop",
+        conversation_id: selectedConv.id,
+      })
+    );
+  }
+
+  const activeTypingUsers = selectedConv
+    ? Object.values(typingByConv[selectedConv.id] ?? {})
+    : [];
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-chat)] text-[var(--text-primary)]">
@@ -198,139 +558,19 @@ export function SignalShell() {
         )}
 
         {activeTab === "chats" && selectedConv && (
-          <>
-            {/* Chat Header (matches Signal Desktop) */}
-            <header className="flex h-[58px] shrink-0 items-center justify-between border-b border-[var(--border-hairline)] px-5">
-              <div className="flex items-center gap-3 min-w-0">
-                {selectedConv.type === "note_to_self" ? (
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E3E5EA]">
-                    <NoteToSelfIcon className="h-4 w-4" />
-                  </div>
-                ) : selectedConv.type === "group" ? (
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#DCD9D0] text-[#4E4C46]">
-                    <GroupAvatarIcon className="h-4 w-4" />
-                  </div>
-                ) : (
-                  <Avatar
-                    name={selectedConv.title}
-                    color={selectedConv.avatar_color}
-                    imageUrl={selectedConv.avatar_url}
-                    size="sm"
-                    online={selectedConv.is_online}
-                  />
-                )}
-
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <h3 className="truncate text-[15px] font-semibold">
-                      {selectedConv.title}
-                    </h3>
-                    {selectedConv.type === "note_to_self" && (
-                      <VerifiedCheckIcon className="h-3.5 w-3.5 text-[var(--signal-blue)]" />
-                    )}
-                  </div>
-                  <p className="truncate text-[11px] text-[var(--text-secondary)]">
-                    {selectedConv.type === "direct"
-                      ? formatPresence(
-                          selectedConv.is_online,
-                          selectedConv.last_seen_at
-                        )
-                      : selectedConv.type === "group"
-                        ? `${selectedConv.member_count} members`
-                        : "Personal notes"}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1 text-[var(--text-secondary)]">
-                {selectedConv.type === "direct" && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("calls")}
-                      title="Video call (Placeholder)"
-                      className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer"
-                    >
-                      <VideoIcon className="h-[18px] w-[18px]" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("calls")}
-                      title="Voice call (Placeholder)"
-                      className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer"
-                    >
-                      <PhoneIcon className="h-[17px] w-[17px]" />
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  title="Search in chat"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer"
-                >
-                  <SearchIcon className="h-[17px] w-[17px]" />
-                </button>
-                <button
-                  type="button"
-                  title="Conversation options"
-                  className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer"
-                >
-                  <MoreDotsIcon className="h-[18px] w-[18px]" />
-                </button>
-              </div>
-            </header>
-
-            {/* Signal Center Conversation Identity Card (from screenshots 1, 2, 4) */}
-            <div className="flex flex-1 flex-col items-center overflow-y-auto px-6 py-10">
-              <div className="flex w-full max-w-[270px] flex-col items-center rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-chat)] px-6 py-6 text-center shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-                {selectedConv.type === "note_to_self" ? (
-                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#E3E5EA]">
-                    <NoteToSelfIcon className="h-7 w-7" />
-                  </div>
-                ) : selectedConv.type === "group" ? (
-                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#DCD9D0] text-[#4E4C46]">
-                    <GroupAvatarIcon className="h-7 w-7" />
-                  </div>
-                ) : (
-                  <Avatar
-                    name={selectedConv.title}
-                    color={selectedConv.avatar_color}
-                    imageUrl={selectedConv.avatar_url}
-                    size="xl"
-                    online={selectedConv.is_online}
-                  />
-                )}
-
-                <div className="mt-3 flex items-center gap-1 text-[17px] font-semibold">
-                  <span>{selectedConv.title}</span>
-                  <span className="text-[var(--text-secondary)]">›</span>
-                </div>
-
-                {selectedConv.other_user && (
-                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                    {selectedConv.other_user.phone_number}
-                  </p>
-                )}
-
-                <p className="mt-2 text-xs text-[var(--text-secondary)]">
-                  {selectedConv.type === "group"
-                    ? `${selectedConv.member_count} group members`
-                    : selectedConv.type === "note_to_self"
-                      ? "Private notes synced to your account"
-                      : "End-to-end encrypted (simulated)"}
-                </p>
-              </div>
-
-              <div className="mt-6 rounded-full bg-[var(--bg-sidebar)] px-4 py-1.5 text-[11px] font-medium text-[var(--text-secondary)]">
-                Today
-              </div>
-
-              <p className="mt-4 max-w-sm text-center text-xs text-[var(--text-secondary)]">
-                Chat pane ready — <strong>Feature 4</strong> will add live WebSocket messaging,
-                message bubbles, unread divider, typing indicators, and delivery ticks here.
-              </p>
-            </div>
-          </>
+          <ChatPane
+            currentUserId={user.id}
+            conversation={selectedConv}
+            messages={messages}
+            loading={messagesLoading}
+            firstUnreadMessageId={firstUnreadId}
+            unreadDividerCount={unreadDividerCount}
+            typingUsers={activeTypingUsers}
+            wsConnected={wsConnected}
+            onSendMessage={handleSendMessage}
+            onTypingChange={handleTypingChange}
+            onOpenCallsPlaceholder={() => setActiveTab("calls")}
+          />
         )}
       </main>
 

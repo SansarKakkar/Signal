@@ -121,3 +121,40 @@ class ConversationSummary(BaseModel):
     unread_count: int = 0
     last_message: MessagePreview | None = None
     updated_at: datetime
+
+
+class MessagePublic(BaseModel):
+    """Full message payload returned by message history and WebSocket events."""
+
+    id: str
+    conversation_id: str
+    sender_id: str | None = None
+    sender_name: str | None = None
+    type: str
+    body: str
+    reply_to_id: str | None = None
+    attachment_url: str | None = None
+    status: str
+    created_at: datetime
+    client_temp_id: str | None = None
+
+
+class MessageListResponse(BaseModel):
+    """Message history paired with the first unread message ID for divider rendering."""
+
+    messages: list[MessagePublic]
+    first_unread_message_id: str | None = None
+    unread_count: int = 0
+
+
+class SendMessageRequest(BaseModel):
+    """Payload for sending a text message via REST."""
+
+    body: str = Field(min_length=1, max_length=4000)
+    client_temp_id: str | None = None
+
+
+class MarkReadRequest(BaseModel):
+    """Optional payload specifying the latest message read by the user."""
+
+    last_message_id: str | None = None

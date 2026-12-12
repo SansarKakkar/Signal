@@ -7,6 +7,8 @@ import type {
 import type {
   Contact,
   ConversationSummary,
+  MessageItem,
+  MessageListResponse,
   UserSearchResult,
 } from "@/types/chat";
 
@@ -163,3 +165,39 @@ export const openDirectConversation = (userId: string) =>
     method: "POST",
     body: JSON.stringify({ user_id: userId }),
   });
+
+// Messages & WebSocket helpers
+export const getMessages = (conversationId: string) =>
+  apiFetch<MessageListResponse>(`/api/conversations/${conversationId}/messages`);
+
+export const sendMessageRest = (
+  conversationId: string,
+  body: string,
+  clientTempId?: string
+) =>
+  apiFetch<MessageItem>(`/api/conversations/${conversationId}/messages`, {
+    method: "POST",
+    body: JSON.stringify({
+      body,
+      client_temp_id: clientTempId || undefined,
+    }),
+  });
+
+export const markConversationRead = (
+  conversationId: string,
+  lastMessageId?: string
+) =>
+  apiFetch<{ status: string; last_read_message_id: string | null }>(
+    `/api/conversations/${conversationId}/read`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        last_message_id: lastMessageId || undefined,
+      }),
+    }
+  );
+
+export function getWebSocketUrl(token: string): string {
+  const wsBase = API_BASE_URL.replace(/^http/i, "ws");
+  return `${wsBase}/ws?token=${encodeURIComponent(token)}`;
+}

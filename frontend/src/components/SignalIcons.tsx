@@ -141,9 +141,17 @@ export function StatusTickIcon({
   status,
   className = "h-4 w-4",
 }: {
-  status: "sent" | "delivered" | "read";
+  status: "sending" | "sent" | "delivered" | "read";
   className?: string;
 }) {
+  if (status === "sending") {
+    return (
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} className={className}>
+        <circle cx="10" cy="10" r="7.5" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M10 6.2V10l2.4 1.6" />
+      </svg>
+    );
+  }
   if (status === "sent") {
     return (
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} className={className}>
@@ -172,6 +180,71 @@ export function LockIcon({ className = "h-4 w-4" }: { className?: string }) {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className}>
       <rect x="5" y="11" width="14" height="9" rx="2" />
       <path strokeLinecap="round" d="M8 11V7.5a4 4 0 1 1 8 0V11" />
+    </svg>
+  );
+}
+
+export function SendingClockIcon({ className = "h-3.5 w-3.5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} className={className}>
+      <circle cx="10" cy="10" r="7.5" />
+      <path strokeLinecap="round" strokeLinejoin="round" d="M10 6.2V10l2.4 1.6" />
+    </svg>
+  );
+}
+
+export function EmojiSmileyIcon({ className = "h-5 w-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} className={className}>
+      <circle cx="12" cy="12" r="9" />
+      <path strokeLinecap="round" d="M8.5 14.5a4.2 4.2 0 0 0 7 0" />
+      <circle cx="9.2" cy="9.8" r="1" fill="currentColor" stroke="none" />
+      <circle cx="14.8" cy="9.8" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function MicrophoneIcon({ className = "h-5 w-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} className={className}>
+      <rect x="9" y="3.5" width="6" height="10.5" rx="3" />
+      <path strokeLinecap="round" d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3m-3 0h6" />
+    </svg>
+  );
+}
+
+export function PlusIcon({ className = "h-5 w-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.85} className={className}>
+      <path strokeLinecap="round" d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+export function SendArrowIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className}>
+      <path d="M3.4 20.4 20.85 12.92a1 1 0 0 0 0-1.84L3.4 3.6a.993.993 0 0 0-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .71.73 1.2 1.39.91Z" />
+    </svg>
+  );
+}
+
+export function ReplyArrowIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} className={className}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M9 14 4 9l5-5" />
+      <path strokeLinecap="round" d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5v1.5" />
+    </svg>
+  );
+}
+
+export function HeartReactionIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} className={className}>
+      <circle cx="12" cy="12" r="9" />
+      <path strokeLinecap="round" d="M8.5 14a4 4 0 0 0 7 0" />
+      <circle cx="9.2" cy="9.8" r="1" fill="currentColor" stroke="none" />
+      <circle cx="14.8" cy="9.8" r="1" fill="currentColor" stroke="none" />
     </svg>
   );
 }

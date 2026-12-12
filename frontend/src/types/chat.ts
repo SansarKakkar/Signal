@@ -12,13 +12,15 @@ export interface UserSearchResult {
   is_contact: boolean;
 }
 
+export type MessageStatus = "sending" | "sent" | "delivered" | "read";
+
 export interface MessagePreview {
   id: string;
   sender_id: string | null;
   sender_name: string | null;
   type: "text" | "system" | "attachment";
   body: string;
-  status: "sent" | "delivered" | "read";
+  status: MessageStatus;
   created_at: string;
 }
 
@@ -36,3 +38,53 @@ export interface ConversationSummary {
   last_message: MessagePreview | null;
   updated_at: string;
 }
+
+export interface MessageItem {
+  id: string;
+  conversation_id: string;
+  sender_id: string | null;
+  sender_name: string | null;
+  type: "text" | "system" | "attachment";
+  body: string;
+  reply_to_id: string | null;
+  attachment_url: string | null;
+  status: MessageStatus;
+  created_at: string;
+  client_temp_id?: string | null;
+}
+
+export interface MessageListResponse {
+  messages: MessageItem[];
+  first_unread_message_id: string | null;
+  unread_count: number;
+}
+
+export type WsServerEvent =
+  | {
+      type: "message.new";
+      conversation_id: string;
+      message: MessageItem;
+    }
+  | {
+      type: "message.delivered";
+      conversation_id: string;
+      message_id: string;
+    }
+  | {
+      type: "message.read";
+      conversation_id: string;
+      reader_id: string;
+      last_read_message_id: string;
+    }
+  | {
+      type: "typing.start" | "typing.stop";
+      conversation_id: string;
+      user_id: string;
+      display_name: string;
+    }
+  | {
+      type: "presence.update";
+      user_id: string;
+      is_online: boolean;
+      last_seen_at: string;
+    };
