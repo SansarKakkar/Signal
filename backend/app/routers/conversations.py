@@ -6,7 +6,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.database import get_db
-from app.models import Contact, Conversation, ConversationMember, Message, User
+from app.models import (
+    Contact,
+    Conversation,
+    ConversationMember,
+    Message,
+    MessageDeletion,
+    User,
+)
 from app.schemas import (
     AddGroupMembersRequest,
     ConversationSummary,
@@ -33,12 +40,16 @@ async def _compute_unread_count(
     current_user_id: str,
     last_read_message_id: str | None,
 ) -> int:
-    """Count unread non-system messages sent by other users after last_read_message_id."""
+    """Count unread non-system messages not deleted for current_user after last_read_message_id."""
     now = datetime.now(timezone.utc)
+    hidden_ids = select(MessageDeletion.message_id).where(
+        MessageDeletion.user_id == current_user_id
+    )
     base_filter = [
         Message.conversation_id == conversation_id,
-        Message.type != "system",
+        Message.type.notin_(["system", "deleted"]),
         Message.sender_id != current_user_id,
+        Message.id.notin_(hidden_ids),
         or_(Message.expires_at.is_(None), Message.expires_at > now),
     ]
 
@@ -64,11 +75,15 @@ async def build_conversation_summary(
     my_member = next((m for m in members if m.user_id == current_user.id), None)
 
     now = datetime.now(timezone.utc)
+    hidden_ids = select(MessageDeletion.message_id).where(
+        MessageDeletion.user_id == current_user.id
+    )
     latest_msg = await db.scalar(
         select(Message)
         .options(selectinload(Message.sender))
         .where(
             Message.conversation_id == conversation.id,
+            Message.id.notin_(hidden_ids),
             or_(Message.expires_at.is_(None), Message.expires_at > now),
         )
         .order_by(Message.created_at.desc())

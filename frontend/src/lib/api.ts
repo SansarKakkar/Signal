@@ -201,9 +201,12 @@ export const toggleReaction = (messageId: string, emoji: string) =>
     body: JSON.stringify({ emoji }),
   });
 
-export const deleteMessage = (messageId: string) =>
+export const deleteMessage = (
+  messageId: string,
+  scope: "me" | "everyone" = "everyone"
+) =>
   apiFetch<{ status: string; message_id: string }>(
-    `/api/messages/${messageId}`,
+    `/api/messages/${messageId}?scope=${scope}`,
     {
       method: "DELETE",
     }

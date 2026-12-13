@@ -368,7 +368,17 @@ export function SignalShell() {
         }
       } else if (event.type === "message.deleted") {
         if (selectedIdRef.current === event.conversation_id) {
-          setMessages((prev) => prev.filter((m) => m.id !== event.message_id));
+          if (event.scope === "me") {
+            setMessages((prev) =>
+              prev.filter((m) => m.id !== event.message_id)
+            );
+          } else if (event.message) {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === event.message_id ? event.message! : m
+              )
+            );
+          }
         }
         loadConversations();
       } else if (event.type === "conversation.deleted") {
@@ -601,10 +611,31 @@ export function SignalShell() {
     }
   }
 
-  async function handleDeleteMessage(messageId: string) {
+  async function handleDeleteMessage(
+    messageId: string,
+    scope: "me" | "everyone"
+  ) {
     try {
-      await deleteMessage(messageId);
-      setMessages((prev) => prev.filter((m) => m.id !== messageId));
+      await deleteMessage(messageId, scope);
+      if (scope === "me") {
+        setMessages((prev) => prev.filter((m) => m.id !== messageId));
+      } else {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === messageId
+              ? {
+                  ...m,
+                  type: "deleted",
+                  body: "This message was deleted",
+                  attachment_url: null,
+                  reply_to_id: null,
+                  reply_to: null,
+                  reactions: [],
+                }
+              : m
+          )
+        );
+      }
       loadConversations();
     } catch {
       // Ignore transient errors.

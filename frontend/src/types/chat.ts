@@ -18,7 +18,7 @@ export interface MessagePreview {
   id: string;
   sender_id: string | null;
   sender_name: string | null;
-  type: "text" | "system" | "attachment";
+  type: "text" | "system" | "attachment" | "deleted";
   body: string;
   status: MessageStatus;
   created_at: string;
@@ -58,7 +58,7 @@ export interface MessageItem {
   conversation_id: string;
   sender_id: string | null;
   sender_name: string | null;
-  type: "text" | "system" | "attachment";
+  type: "text" | "system" | "attachment" | "deleted";
   body: string;
   reply_to_id: string | null;
   reply_to: ReplyPreview | null;
@@ -107,8 +107,10 @@ export type WsServerEvent =
     }
   | {
       type: "message.deleted";
+      scope?: "me" | "everyone";
       conversation_id: string;
       message_id: string;
+      message?: MessageItem;
     }
   | {
       type: "conversation.deleted";

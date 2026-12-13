@@ -165,9 +165,18 @@ export function GroupInfoDrawer({
         <div className="flex-1 overflow-y-auto p-4 space-y-5">
           {/* Group Identity */}
           <div className="flex flex-col items-center rounded-2xl bg-[var(--bg-chat)] p-4 text-center border border-[var(--border-hairline)]">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#DCD9D0] text-[#4E4C46]">
-              <GroupAvatarIcon className="h-7 w-7" />
-            </div>
+            {details.conversation.avatar_url ? (
+              <Avatar
+                name={details.conversation.title}
+                color={details.conversation.avatar_color}
+                imageUrl={details.conversation.avatar_url}
+                size="xl"
+              />
+            ) : (
+              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#DCD9D0] text-[#4E4C46]">
+                <GroupAvatarIcon className="h-7 w-7" />
+              </div>
+            )}
 
             {!editingName ? (
               <div className="mt-3 flex items-center gap-2">

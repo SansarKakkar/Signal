@@ -41,6 +41,16 @@ function ConversationAvatar({ conv }: { conv: ConversationSummary }) {
     );
   }
   if (conv.type === "group") {
+    if (conv.avatar_url) {
+      return (
+        <Avatar
+          name={conv.title}
+          color={conv.avatar_color}
+          imageUrl={conv.avatar_url}
+          size="lg"
+        />
+      );
+    }
     return (
       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#DCD9D0] text-[#4E4C46]">
         <GroupAvatarIcon className="h-5 w-5" />
@@ -224,7 +234,11 @@ export function ChatListSidebar({
 
             let previewText = "No messages yet";
             if (lastMsg) {
-              if (lastMsg.type === "system") {
+              if (lastMsg.type === "deleted") {
+                previewText = sentByMe
+                  ? "You deleted this message"
+                  : "This message was deleted";
+              } else if (lastMsg.type === "system") {
                 previewText = lastMsg.body;
               } else if (sentByMe && conv.type !== "note_to_self") {
                 previewText = `You: ${lastMsg.body}`;

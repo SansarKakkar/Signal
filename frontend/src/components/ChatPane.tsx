@@ -54,7 +54,7 @@ interface ChatPaneProps {
     messageType?: "text" | "attachment";
   }) => void;
   onToggleReaction: (messageId: string, emoji: string) => void;
-  onDeleteMessage: (messageId: string) => void;
+  onDeleteMessage: (messageId: string, scope: "me" | "everyone") => void;
   onDeleteConversation: () => void;
   onSetDisappearingTimer: (ttlSeconds: number | null) => void;
   onTypingChange: (isTyping: boolean) => void;
@@ -338,9 +338,18 @@ export function ChatPane({
                 <NoteToSelfIcon className="h-4 w-4" />
               </div>
             ) : conversation.type === "group" ? (
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#DCD9D0] text-[#4E4C46]">
-                <GroupAvatarIcon className="h-4 w-4" />
-              </div>
+              conversation.avatar_url ? (
+                <Avatar
+                  name={conversation.title}
+                  color={conversation.avatar_color}
+                  imageUrl={conversation.avatar_url}
+                  size="sm"
+                />
+              ) : (
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#DCD9D0] text-[#4E4C46]">
+                  <GroupAvatarIcon className="h-4 w-4" />
+                </div>
+              )
             ) : (
               <Avatar
                 name={conversation.title}
@@ -598,9 +607,18 @@ export function ChatPane({
                 <NoteToSelfIcon className="h-7 w-7" />
               </div>
             ) : conversation.type === "group" ? (
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#DCD9D0] text-[#4E4C46]">
-                <GroupAvatarIcon className="h-7 w-7" />
-              </div>
+              conversation.avatar_url ? (
+                <Avatar
+                  name={conversation.title}
+                  color={conversation.avatar_color}
+                  imageUrl={conversation.avatar_url}
+                  size="xl"
+                />
+              ) : (
+                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#DCD9D0] text-[#4E4C46]">
+                  <GroupAvatarIcon className="h-7 w-7" />
+                </div>
+              )
             ) : (
               <Avatar
                 name={conversation.title}
@@ -734,6 +752,35 @@ export function ChatPane({
                         {msg.body}
                       </span>
                     </div>
+                  ) : msg.type === "deleted" ? (
+                    <div
+                      className={`flex ${
+                        isOutgoing ? "justify-end" : "justify-start"
+                      }`}
+                    >
+                      <div className="group relative flex items-center gap-2">
+                        <div className="rounded-[18px] border border-[var(--border-hairline)] bg-[var(--bg-surface-card)] px-3.5 py-2 text-[13px] italic text-[var(--text-secondary)]">
+                          <span>
+                            {isOutgoing
+                              ? "You deleted this message"
+                              : "This message was deleted"}
+                          </span>
+                          <span className="ml-2 text-[10px] not-italic opacity-75">
+                            {formatMessageTime(msg.created_at)}
+                          </span>
+                        </div>
+                        {!msg.id.startsWith("temp-") && (
+                          <button
+                            type="button"
+                            onClick={() => onDeleteMessage(msg.id, "me")}
+                            title="Delete for me"
+                            className="opacity-0 group-hover:opacity-100 rounded-full px-2 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] transition cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   ) : (
                     <div
                       className={`group relative flex flex-col ${
@@ -824,12 +871,24 @@ export function ChatPane({
                               >
                                 Copy message
                               </button>
+                              {!msg.id.startsWith("temp-") && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActionMenuMsgId(null);
+                                    onDeleteMessage(msg.id, "me");
+                                  }}
+                                  className="w-full px-3 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                                >
+                                  Delete for me
+                                </button>
+                              )}
                               {isOutgoing && !msg.id.startsWith("temp-") && (
                                 <button
                                   type="button"
                                   onClick={() => {
                                     setActionMenuMsgId(null);
-                                    onDeleteMessage(msg.id);
+                                    onDeleteMessage(msg.id, "everyone");
                                   }}
                                   className="w-full px-3 py-1.5 text-left font-medium text-red-600 hover:bg-red-500/10 cursor-pointer"
                                 >

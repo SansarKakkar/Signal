@@ -9,7 +9,7 @@ from fastapi import (
     WebSocketDisconnect,
     status,
 )
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -18,6 +18,7 @@ from app.models import (
     Conversation,
     ConversationMember,
     Message,
+    MessageDeletion,
     MessageReaction,
     User,
     UserSession,
@@ -299,12 +300,16 @@ async def list_messages(
     )
 
     now = datetime.now(timezone.utc)
+    hidden_ids = select(MessageDeletion.message_id).where(
+        MessageDeletion.user_id == current_user.id
+    )
     rows = (
         await db.scalars(
             select(Message)
             .options(*_message_eager_options())
             .where(
                 Message.conversation_id == conversation_id,
+                Message.id.notin_(hidden_ids),
                 or_(Message.expires_at.is_(None), Message.expires_at > now),
             )
             .order_by(Message.created_at.asc())
@@ -322,7 +327,7 @@ async def list_messages(
     first_unread_id: str | None = None
     unread_count = 0
     for row in rows:
-        if row.type == "system" or row.sender_id == current_user.id:
+        if row.type in ("system", "deleted") or row.sender_id == current_user.id:
             continue
         if last_read_ts is None or row.created_at > last_read_ts:
             if first_unread_id is None:
@@ -427,10 +432,14 @@ async def toggle_reaction(
 @router.delete("/api/messages/{message_id}")
 async def delete_message(
     message_id: str,
+    scope: str = Query(default="everyone", pattern="^(me|everyone)$"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
-    """Delete a message sent by current_user and broadcast removal over WebSockets."""
+    """
+    Delete a message either for the current user only (`scope=me`, works on any message)
+    or for everyone (`scope=everyone`, sender only, replaces body with 'This message was deleted').
+    """
     msg = await db.scalar(select(Message).where(Message.id == message_id))
     if not msg:
         raise HTTPException(
@@ -438,40 +447,81 @@ async def delete_message(
             detail="Message not found.",
         )
 
-    if msg.sender_id != current_user.id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You can only delete your own messages.",
-        )
-
-    conv, members, _ = await _get_conversation_with_members(
+    conv, members, my_member = await _get_conversation_with_members(
         db, msg.conversation_id, current_user.id
     )
 
-    prev_msg_id = await db.scalar(
-        select(Message.id)
-        .where(Message.conversation_id == conv.id, Message.id != msg.id)
-        .order_by(Message.created_at.desc())
-        .limit(1)
-    )
-    for member in members:
-        if member.last_read_message_id == msg.id:
-            member.last_read_message_id = prev_msg_id
+    if scope == "me":
+        existing_del = await db.scalar(
+            select(MessageDeletion).where(
+                MessageDeletion.message_id == msg.id,
+                MessageDeletion.user_id == current_user.id,
+            )
+        )
+        if not existing_del:
+            db.add(MessageDeletion(message_id=msg.id, user_id=current_user.id))
 
-    conv_id = msg.conversation_id
-    deleted_id = msg.id
-    await db.delete(msg)
+        if my_member.last_read_message_id == msg.id:
+            hidden_ids = select(MessageDeletion.message_id).where(
+                MessageDeletion.user_id == current_user.id
+            )
+            prev_msg_id = await db.scalar(
+                select(Message.id)
+                .where(
+                    Message.conversation_id == conv.id,
+                    Message.id != msg.id,
+                    Message.id.notin_(hidden_ids),
+                )
+                .order_by(Message.created_at.desc())
+                .limit(1)
+            )
+            my_member.last_read_message_id = prev_msg_id
+
+        await db.commit()
+        await manager.send_to_user(
+            current_user.id,
+            {
+                "type": "message.deleted",
+                "scope": "me",
+                "conversation_id": conv.id,
+                "message_id": msg.id,
+            },
+        )
+        return {"status": "deleted_for_me", "message_id": msg.id}
+
+    # scope == "everyone"
+    if msg.sender_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only delete your own messages for everyone.",
+        )
+
+    msg.type = "deleted"
+    msg.body = "This message was deleted"
+    msg.attachment_url = None
+    msg.reply_to_id = None
+    await db.execute(delete(MessageReaction).where(MessageReaction.message_id == msg.id))
     await db.commit()
+
+    loaded = await db.scalar(
+        select(Message)
+        .options(*_message_eager_options())
+        .where(Message.id == msg.id)
+    )
+    assert loaded is not None
+    public_msg = _to_message_public(loaded)
 
     await manager.broadcast_to_users(
         [m.user_id for m in members],
         {
             "type": "message.deleted",
-            "conversation_id": conv_id,
-            "message_id": deleted_id,
+            "scope": "everyone",
+            "conversation_id": conv.id,
+            "message_id": msg.id,
+            "message": public_msg.model_dump(mode="json"),
         },
     )
-    return {"status": "deleted", "message_id": deleted_id}
+    return {"status": "deleted_for_everyone", "message_id": msg.id}
 
 
 @router.post("/api/conversations/{conversation_id}/read")

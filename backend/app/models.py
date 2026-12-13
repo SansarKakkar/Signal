@@ -165,6 +165,30 @@ class Message(Base):
     reactions: Mapped[list["MessageReaction"]] = relationship(
         back_populates="message", cascade="all, delete-orphan"
     )
+    deletions: Mapped[list["MessageDeletion"]] = relationship(
+        back_populates="message", cascade="all, delete-orphan"
+    )
+
+
+class MessageDeletion(Base):
+    """Per-user 'Delete for me' tombstone hiding a message from a specific user."""
+
+    __tablename__ = "message_deletions"
+    __table_args__ = (
+        UniqueConstraint("message_id", "user_id", name="uq_deletion_message_user"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    message_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("messages.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    message: Mapped["Message"] = relationship(back_populates="deletions")
+    user: Mapped["User"] = relationship()
 
 
 class MessageReaction(Base):
