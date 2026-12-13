@@ -87,7 +87,7 @@ export function ChatListSidebar({
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <section className="flex w-full md:w-[310px] shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)]">
+    <section className="flex w-full h-full flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)]">
       {/* Header Row */}
       <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
         <h2 className="text-[20px] font-semibold tracking-tight text-[var(--text-primary)]">

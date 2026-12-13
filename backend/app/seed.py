@@ -1,5 +1,4 @@
 from datetime import datetime, timedelta, timezone
-from urllib.parse import quote
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,60 +13,6 @@ from app.models import (
 )
 
 
-def _portrait_avatar(
-    bg: str, shirt: str, hair: str, skin: str, glasses: bool = False
-) -> str:
-    """Build a crisp, self-contained illustrated SVG avatar data URL."""
-    glasses_svg = (
-        '<rect x="44" y="45" width="14" height="10" rx="3" fill="none" stroke="#1F2937" stroke-width="2.2"/>'
-        '<rect x="62" y="45" width="14" height="10" rx="3" fill="none" stroke="#1F2937" stroke-width="2.2"/>'
-        '<line x1="58" y1="50" x2="62" y2="50" stroke="#1F2937" stroke-width="2.2"/>'
-        if glasses
-        else ""
-    )
-    svg = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">'
-        f'<rect width="120" height="120" rx="60" fill="{bg}"/>'
-        f'<path d="M24 120c4-24 18-34 36-34s32 10 36 34Z" fill="{shirt}"/>'
-        f'<circle cx="60" cy="50" r="24" fill="{hair}"/>'
-        f'<circle cx="60" cy="53" r="20" fill="{skin}"/>'
-        f'<path d="M39 48c2-15 14-22 23-22 11 0 19 8 20 20-7-6-16-8-25-7-8 1-14 4-18 9Z" fill="{hair}"/>'
-        f'<circle cx="51" cy="51" r="2.3" fill="#1F2937"/>'
-        f'<circle cx="69" cy="51" r="2.3" fill="#1F2937"/>'
-        f'<path d="M53 61c4 4 10 4 14 0" fill="none" stroke="#1F2937" stroke-width="2.3" stroke-linecap="round"/>'
-        f"{glasses_svg}"
-        f"</svg>"
-    )
-    return f"data:image/svg+xml;utf8,{quote(svg)}"
-
-
-def _group_avatar(bg: str, fg: str, icon_kind: str) -> str:
-    """Build a crisp SVG group profile picture data URL."""
-    if icon_kind == "code":
-        glyph = (
-            f'<path d="M44 48 30 60l14 12M76 48l14 12-14 12M65 42 55 78" '
-            f'fill="none" stroke="{fg}" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>'
-        )
-    elif icon_kind == "design":
-        glyph = (
-            f'<circle cx="48" cy="52" r="14" fill="none" stroke="{fg}" stroke-width="6"/>'
-            f'<rect x="56" y="48" width="28" height="28" rx="6" fill="none" stroke="{fg}" stroke-width="6"/>'
-        )
-    else:
-        glyph = (
-            f'<path d="M26 82 50 44l16 22 10-14 18 30Z" '
-            f'fill="none" stroke="{fg}" stroke-width="6" stroke-linejoin="round"/>'
-            f'<circle cx="76" cy="38" r="7" fill="{fg}"/>'
-        )
-    svg = (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">'
-        f'<rect width="120" height="120" rx="60" fill="{bg}"/>'
-        f"{glyph}"
-        f"</svg>"
-    )
-    return f"data:image/svg+xml;utf8,{quote(svg)}"
-
-
 async def seed_database(session: AsyncSession) -> bool:
     """
     Populate the SQLite database with rich fictional Signal demo data if empty.
@@ -80,14 +25,13 @@ async def seed_database(session: AsyncSession) -> bool:
 
     now = datetime.now(timezone.utc)
 
-    # 1. Seed 8 fictional demo users, all with illustrated profile pictures
+    # 1. Seed 8 fictional demo users (Signal monogram avatars)
     alex = User(
         phone_number="+1 415 555 0101",
         username="alex",
         display_name="Alex Mercer",
         about="Building privacy-first software",
         avatar_color="#3A76F0",
-        avatar_url=_portrait_avatar("#DBEAFE", "#2C6BED", "#1E293B", "#F5CBA7", glasses=True),
         is_online=True,
         last_seen_at=now,
     )
@@ -97,7 +41,6 @@ async def seed_database(session: AsyncSession) -> bool:
         display_name="Maya Lin",
         about="Product Design · San Francisco",
         avatar_color="#E02424",
-        avatar_url=_portrait_avatar("#FCE7F3", "#DB2777", "#111827", "#FDE2C8"),
         is_online=True,
         last_seen_at=now - timedelta(minutes=1),
     )
@@ -107,7 +50,6 @@ async def seed_database(session: AsyncSession) -> bool:
         display_name="Liam O'Connor",
         about="Coffee & distributed systems",
         avatar_color="#0E9F6E",
-        avatar_url=_portrait_avatar("#D1FAE5", "#059669", "#92400E", "#FAD7B8", glasses=True),
         is_online=True,
         last_seen_at=now - timedelta(minutes=3),
     )
@@ -117,7 +59,6 @@ async def seed_database(session: AsyncSession) -> bool:
         display_name="Priya Nair",
         about="In deep focus until 4 PM",
         avatar_color="#7C5CFC",
-        avatar_url=_portrait_avatar("#EDE9FE", "#6D28D9", "#1F2937", "#D9A074"),
         is_online=False,
         last_seen_at=now - timedelta(minutes=14),
     )
@@ -127,7 +68,6 @@ async def seed_database(session: AsyncSession) -> bool:
         display_name="Elena Rostova",
         about="London · Traveling this week",
         avatar_color="#D97706",
-        avatar_url=_portrait_avatar("#FEF3C7", "#D97706", "#B45309", "#FBE4D0"),
         is_online=False,
         last_seen_at=now - timedelta(hours=2),
     )
@@ -137,7 +77,6 @@ async def seed_database(session: AsyncSession) -> bool:
         display_name="Noah Kim",
         about="Available",
         avatar_color="#0891B2",
-        avatar_url=_portrait_avatar("#CFFAFE", "#0891B2", "#0F172A", "#F5CBA7"),
         is_online=True,
         last_seen_at=now,
     )
@@ -147,7 +86,6 @@ async def seed_database(session: AsyncSession) -> bool:
         display_name="Sofia Alvarez",
         about="Typography & dark themes",
         avatar_color="#DB2777",
-        avatar_url=_portrait_avatar("#FFE4E6", "#E11D48", "#3F2E21", "#EAB893", glasses=True),
         is_online=False,
         last_seen_at=now - timedelta(minutes=45),
     )
@@ -157,7 +95,6 @@ async def seed_database(session: AsyncSession) -> bool:
         display_name="Marcus Vance",
         about="On-call rotation",
         avatar_color="#4F46E5",
-        avatar_url=_portrait_avatar("#E0E7FF", "#4338CA", "#1E1B4B", "#8D5524"),
         is_online=False,
         last_seen_at=now - timedelta(days=1),
     )
@@ -185,7 +122,7 @@ async def seed_database(session: AsyncSession) -> bool:
         ]
     )
 
-    # 3. Seed Conversations (Direct 1:1s, 3 Groups with custom profile pics, and Note to Self)
+    # 3. Seed Conversations (Direct 1:1s, 3 Groups, and Note to Self)
     direct_maya = Conversation(
         type="direct",
         created_by=alex.id,
@@ -195,7 +132,6 @@ async def seed_database(session: AsyncSession) -> bool:
     group_eng = Conversation(
         type="group",
         name="Core Engineering",
-        avatar_url=_group_avatar("#DBEAFE", "#1D4ED8", "code"),
         created_by=alex.id,
         created_at=now - timedelta(days=2),
         updated_at=now - timedelta(minutes=4),
@@ -210,7 +146,6 @@ async def seed_database(session: AsyncSession) -> bool:
     group_design = Conversation(
         type="group",
         name="Design & Product",
-        avatar_url=_group_avatar("#FCE7F3", "#BE185D", "design"),
         created_by=maya.id,
         created_at=now - timedelta(days=1, hours=6),
         updated_at=now - timedelta(minutes=22),
@@ -224,7 +159,6 @@ async def seed_database(session: AsyncSession) -> bool:
     group_hike = Conversation(
         type="group",
         name="Weekend Hike",
-        avatar_url=_group_avatar("#D1FAE5", "#047857", "hike"),
         created_by=noah.id,
         created_at=now - timedelta(days=3),
         updated_at=now - timedelta(hours=2),

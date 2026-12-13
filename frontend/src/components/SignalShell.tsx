@@ -34,6 +34,8 @@ export function SignalShell() {
 
   const [activeTab, setActiveTab] = useState<RailTab>("chats");
   const [sidebarVisible, setSidebarVisible] = useState(true);
+  const [sidebarWidth, setSidebarWidth] = useState(310);
+  const [isResizing, setIsResizing] = useState(false);
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -85,6 +87,47 @@ export function SignalShell() {
     const id = setTimeout(() => setIncomingToast(null), 4000);
     return () => clearTimeout(id);
   }, [incomingToast]);
+
+  useEffect(() => {
+    try {
+      const saved = Number(localStorage.getItem("signal_sidebar_width"));
+      if (Number.isFinite(saved) && saved >= 240 && saved <= 480) {
+        setSidebarWidth(saved);
+      }
+    } catch {
+      // Ignore storage access errors.
+    }
+  }, []);
+
+  function startResizingSidebar(e: React.MouseEvent) {
+    e.preventDefault();
+    setIsResizing(true);
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    let latestWidth = sidebarWidth;
+    function onMouseMove(moveEvent: MouseEvent) {
+      // Subtract the 60px LeftRail width and clamp to comfortable bounds.
+      latestWidth = Math.min(480, Math.max(240, moveEvent.clientX - 60));
+      setSidebarWidth(latestWidth);
+    }
+
+    function onMouseUp() {
+      setIsResizing(false);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      try {
+        localStorage.setItem("signal_sidebar_width", String(latestWidth));
+      } catch {
+        // Ignore storage errors.
+      }
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", onMouseUp);
+    }
+
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", onMouseUp);
+  }
 
   // Global keyboard shortcuts: Ctrl/Cmd+K focuses search, Esc closes modals/drawers.
   useEffect(() => {
@@ -679,7 +722,10 @@ export function SignalShell() {
     : [];
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[var(--bg-chat)] text-[var(--text-primary)]">
+    <div
+      style={{ "--chat-sidebar-w": `${sidebarWidth}px` } as React.CSSProperties}
+      className="flex h-screen w-screen overflow-hidden bg-[var(--bg-chat)] text-[var(--text-primary)]"
+    >
       {/* 1. Far-Left Vertical Rail */}
       <LeftRail
         user={user}
@@ -692,30 +738,54 @@ export function SignalShell() {
         onToggleSidebar={() => setSidebarVisible((prev) => !prev)}
       />
 
-      {/* 2. Middle Sidebar (Chats list — hidden on mobile when a chat is open) */}
+      {/* 2. Middle Sidebar (Chats list — resizable on desktop, full width on mobile) */}
       {activeTab === "chats" && sidebarVisible && (
-        <div
-          className={`${
-            selectedConv ? "hidden md:flex" : "flex flex-1 md:flex-none"
-          } min-h-0`}
-        >
-          <ChatListSidebar
-            currentUserId={user.id}
-            conversations={conversations}
-            selectedId={selectedId}
-            searchQuery={searchQuery}
-            unreadOnly={unreadOnly}
-            loading={loading}
-            onSearchChange={setSearchQuery}
-            onToggleUnreadOnly={() => setUnreadOnly((prev) => !prev)}
-            onSelectConversation={(conv) => setSelectedId(conv.id)}
-            onOpenNewChat={() => setShowNewChat(true)}
-            onOpenNewGroup={() => setShowCreateGroup(true)}
-            onOpenSettings={() => setActiveTab("settings")}
-            onSignOut={signOut}
-            searchInputRef={searchInputRef}
+        <>
+          <div
+            style={{ width: selectedConv ? undefined : undefined }}
+            className={`${
+              selectedConv ? "hidden md:flex" : "flex flex-1 md:flex-none"
+            } min-h-0 shrink-0 md:w-[var(--chat-sidebar-w)]`}
+          >
+            <ChatListSidebar
+              currentUserId={user.id}
+              conversations={conversations}
+              selectedId={selectedId}
+              searchQuery={searchQuery}
+              unreadOnly={unreadOnly}
+              loading={loading}
+              onSearchChange={setSearchQuery}
+              onToggleUnreadOnly={() => setUnreadOnly((prev) => !prev)}
+              onSelectConversation={(conv) => setSelectedId(conv.id)}
+              onOpenNewChat={() => setShowNewChat(true)}
+              onOpenNewGroup={() => setShowCreateGroup(true)}
+              onOpenSettings={() => setActiveTab("settings")}
+              onSignOut={signOut}
+              searchInputRef={searchInputRef}
+            />
+          </div>
+
+          {/* Draggable Splitter Handle (Desktop) */}
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            title="Drag to resize chat sidebar (double-click to reset)"
+            onMouseDown={startResizingSidebar}
+            onDoubleClick={() => {
+              setSidebarWidth(310);
+              try {
+                localStorage.setItem("signal_sidebar_width", "310");
+              } catch {
+                // Ignore storage errors.
+              }
+            }}
+            className={`hidden md:block w-1.5 -ml-[3px] shrink-0 z-20 cursor-col-resize transition-colors ${
+              isResizing
+                ? "bg-[var(--signal-blue)]"
+                : "hover:bg-[var(--signal-blue)]/40"
+            }`}
           />
-        </div>
+        </>
       )}
 
       {/* 3. Right Content Pane */}

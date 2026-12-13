@@ -1,123 +1,116 @@
 # Signal — Secure Messaging Platform
 
-A fullstack web implementation of **Signal Messenger Desktop** built with **Next.js (TypeScript)**, **FastAPI (Python)**, **SQLite (SQLAlchemy Async)**, and **native WebSockets**. Replicates Signal's 3-pane layout, typography, message bubbles, read receipts, group admin workflows, dark mode, and privacy-focused UX.
+A fullstack web implementation of **Signal Messenger** built with **Next.js (TypeScript)**, **FastAPI (Python)**, **SQLite (SQLAlchemy Async)**, and **native WebSockets**. Replicates Signal's clean interface, message bubbles, delivery/read receipts, group admin workflows, dark mode, and privacy-focused UX.
 
 ---
 
 ## Tech Stack
 
-| Layer | Choice | Why |
+| Layer | Technology | Rationale |
 | :--- | :--- | :--- |
-| **Frontend** | Next.js 16 (App Router, TypeScript) + Tailwind CSS v4 | Modular React components, strict type safety, CSS custom properties for Light/Dark/System themes |
-| **Backend** | Python 3.12 + FastAPI + Uvicorn | Native `async/await`, built-in WebSockets, Pydantic v2 validation, automatic Swagger/OpenAPI docs |
-| **Database** | SQLite + SQLAlchemy 2.0 (`aiosqlite`) | Relational schema with `PRAGMA foreign_keys=ON` and non-blocking async I/O |
-| **Real-Time** | Native FastAPI WebSockets (`ConnectionManager`) | Bidirectional low-latency messaging, typing indicators, delivery/read receipts, reactions, deletions, and presence |
-| **Auth** | Database-backed opaque session tokens (`sessions` table) | Instant server-side revocation on logout and uniform authentication across REST and WebSocket handshakes |
+| **Frontend** | Next.js 16 (App Router, TypeScript) + Tailwind CSS v4 | Component modularity, strict typing, CSS variables for Light/Dark/System themes |
+| **Backend** | Python 3.12 + FastAPI + Uvicorn | Native `async/await`, built-in WebSockets, Pydantic v2 validation, OpenAPI docs |
+| **Database** | SQLite + SQLAlchemy 2.0 (`aiosqlite`) | Relational modeling with `PRAGMA foreign_keys=ON` and non-blocking async queries |
+| **Real-Time** | Native FastAPI WebSockets (`ConnectionManager`) | Bidirectional low-latency messaging, typing indicators, receipts, reactions, deletions, and presence |
+| **Auth** | Database-backed opaque session tokens (`sessions` table) | Immediate server-side revocation on logout and unified REST + WebSocket auth |
 
 ---
 
-## UI / UX & Visual Design
+## High-Level Design (HLD)
 
-### 1. Three-Pane Desktop Layout
-```text
-┌──────┬──────────────────────┬──────────────────────────────────────────┬─────────────────────┐
-│ Rail │ Chats Sidebar (310px)│ Chat Workspace (flex-1)                  │ Optional Drawer     │
-│ 60px │                      │                                          │ (320px)             │
-│      │ [Chats]     [✏️] [...]│ [Avatar] Name / Online Status  [⏱][🔍][…]│ Group Details       │
-│  ≡   │ [🔍 Search (Ctrl+K) ]│──────────────────────────────────────────│ - Group Avatar      │
-│ [💬] │                      │       ┌──────────────────────────┐       │ - Admin Rename      │
-│  📞  │ • Maya Lin        1m │       │      [Avatar / Icon]     │       │ - + Add Members     │
-│  ✦   │ • Core Eng.       4m │       │   Name ›                 │       │ - Promote / Remove  │
-│      │ • Note to Self   15m │       │   Safety number badge    │       │ - Leave Group       │
-│      │ • Design & Prod  22m │       └──────────────────────────┘       │                     │
-│      │                      │ ────────── 2 Unread Messages ─────────── │                     │
-│ [👤] │                      │ [Incoming #E9E9EB]   [Outgoing #2C6BED]  │                     │
-│      │                      │──────────────────────────────────────────│                     │
-│      │                      │ [😊]  Message                     [🎤][+]│                     │
-└──────┴──────────────────────┴──────────────────────────────────────────┴─────────────────────┘
+### 1. System Architecture
+```mermaid
+flowchart LR
+    Client["Next.js Client (TypeScript + React Context)"]
+    REST["FastAPI REST Routers (auth, contacts, conversations, messages, uploads)"]
+    WS["FastAPI WebSocket Gateway (/ws)"]
+    Manager["In-Memory ConnectionManager (user_id -> Set of WebSockets)"]
+    DB[("SQLite (signal.db) + Local /uploads")]
+
+    Client -- "HTTPS JSON + Bearer Session Token" --> REST
+    Client <-- "WSS Bidirectional JSON Events" --> WS
+    REST --> DB
+    REST -- "Broadcast Events" --> Manager
+    WS <--> Manager
+    WS --> DB
 ```
-- **Mobile (`< 768px`)**: Automatically switches to a 1-pane flow (Chats list → tap a conversation → full-screen Chat Pane with a back arrow).
 
-### 2. Color System (`frontend/src/app/globals.css`)
-| Token | Light Mode | Dark Mode | Usage |
-| :--- | :--- | :--- | :--- |
-| `--signal-blue` | `#2C6BED` | `#3A76F0` | Outgoing bubbles, primary CTAs, unread count badges, verified ticks |
-| `--bg-rail` | `#ECECEF` | `#161719` | Far-left vertical navigation rail |
-| `--bg-sidebar` | `#F6F6F7` | `#1B1C1F` | Chats list, Settings sidebar, Group Details drawer |
-| `--bg-chat` | `#FFFFFF` | `#121315` | Main chat canvas and modals |
-| `--bubble-incoming` | `#E9E9EB` | `#2B2C30` | Incoming message bubbles and typing indicator pill |
-| `--border-hairline` | `#E4E4E7` | `#2C2D32` | Subtle 1px pane dividers and card borders |
+### 2. Core Design Decisions
+- **Unified Conversation Model**: Direct 1-on-1 chats, Group chats, and `Note to Self` share a single `conversations` + `conversation_members` + `messages` schema. This keeps unread counting, real-time WebSocket fan-out, disappearing timers, and message history consistent across all thread types.
+- **Multi-Tab WebSocket Presence (`ws_manager.py`)**: `ConnectionManager` tracks `dict[user_id, set[WebSocket]]`. A user only transitions to offline (`is_online = False`) when their *last* active socket closes, preventing false offline flaps when closing one browser tab.
+- **Optimistic UI + Idempotent Reconciliation**: Outgoing messages render immediately with a temporary `client_temp_id` (`status: "sending"`), then swap cleanly with the persisted SQLite record when `message.new` returns over WebSockets.
+- **Per-User vs. Global Message Deletion**:
+  - *Delete for me* (`scope=me`) writes a `message_deletions` tombstone row for `current_user`, hiding any message (including incoming messages) strictly for that user.
+  - *Delete for everyone* (`scope=everyone`, sender-only) mutates the message to `type="deleted"` (`"This message was deleted"`), clears replies/reactions/attachments, and broadcasts the tombstone to all members.
+- **Stateful DB Sessions vs. JWT**: Random 32-byte URL-safe tokens (`secrets.token_urlsafe(32)`) stored in SQLite allow instant revocation on logout and clean expiry checks across both REST and WebSockets.
+- **Scalability Path**: For horizontal multi-instance scaling, the in-memory `ConnectionManager` can be backed by Redis Pub/Sub and SQLite swapped for PostgreSQL with minimal SQLAlchemy changes.
 
-### 3. Signal UX Patterns Implemented
-- **Message Bubbles & Media**: Outgoing blue pills (`#2C6BED`), incoming gray pills (`#E9E9EB`), large bubble-less rendering for pure emoji messages (`😄🔥`, `🙌`), inline timestamps, and quoted reply blocks.
-- **Delivery & Read Ticks**: Optimistic clock (`sending`) → single check (`sent`) → double check (`delivered`) → filled circle check (`read`).
-- **Unread Divider**: Centered `"X Unread Messages"` horizontal hairline positioned above the first unread message when opening an unread thread.
-- **Message Deletion Tombstones**:
-  - **Delete for everyone** (sender only) replaces content with `"You deleted this message"` / `"This message was deleted"` across all participants in real time.
-  - **Delete for me** (works on *any* message, including others' messages) hides the message strictly for your account via `message_deletions`.
-- **Privacy & Verification**: Deterministic 60-digit Safety Number verification modal (`Mark as verified`) and functional toggles for Read Receipts, Typing Indicators, and Notification Previews.
+### 3. Real-Time Message & Receipt Lifecycle
+```mermaid
+sequenceDiagram
+    participant A as Sender Client
+    participant S as FastAPI + WebSocket
+    participant DB as SQLite
+    participant B as Recipient Client
+
+    A->>A: Render optimistic bubble (status: sending)
+    A->>S: WS message.send (client_temp_id)
+    S->>DB: Insert Message (status: delivered if B connected else sent)
+    S-->>A: WS message.new (reconciles client_temp_id)
+    S-->>B: WS message.new
+    B->>S: WS message.read (send_receipt: true/false)
+    S->>DB: Update last_read_message_id (+ status=read if send_receipt)
+    S-->>A: WS message.read (updates ticks to filled double-check)
+```
 
 ---
 
-## System Architecture
+## Visual Design & UX
 
-```text
-┌──────────────────────────────┐        HTTP REST (/api/*)        ┌──────────────────────────────┐
-│   Next.js (TypeScript)       │ ───────────────────────────────▶ │   FastAPI + Uvicorn          │
-│   - AuthContext & Settings   │                                  │   - auth, contacts, uploads  │
-│   - SignalShell & ChatPane   │ ◀─────── WebSocket (/ws) ─────── │   - conversations, messages  │
-│   - Optimistic UI & Toasts   │     (messages, typing, read,     │   - ConnectionManager (WS)   │
-└──────────────────────────────┘    reactions, deletes, presence) └──────────────┬───────────────┘
-                                                                                 │ SQLAlchemy Async
-                                                                                 ▼
-                                                                  ┌──────────────────────────────┐
-                                                                  │   SQLite (signal.db)         │
-                                                                  │   + local /uploads storage   │
-                                                                  └──────────────────────────────┘
-```
-
-### Real-Time & Optimistic Flow
-1. **Multi-tab WebSocket Registry (`ws_manager.py`)**: Maps `user_id → set[WebSocket]` so users receive live updates across multiple tabs and only transition to offline (`is_online = False`) when their last socket closes.
-2. **Optimistic Send + Reconciliation**: Outgoing messages render immediately with a temporary `client_temp_id` (`status: "sending"`) and reconcile seamlessly with the persisted SQLite record when `message.new` arrives over WebSockets.
+- **Color Palette (`frontend/src/app/globals.css`)**:
+  - Signal Blue (`#2C6BED` light / `#3A76F0` dark) for outgoing bubbles, primary actions, unread badges, and verified checkmarks.
+  - Neutral surfaces (`#ECECEF` / `#161719` rail, `#F6F6F7` / `#1B1C1F` sidebar, `#FFFFFF` / `#121315` chat canvas, `#E9E9EB` / `#2B2C30` incoming bubbles).
+- **Interactive Workspace**:
+  - **Resizable Chat Sidebar**: Drag the vertical splitter between the chat list and conversation area (`240px`–`480px`, double-click to reset to `310px`, persisted in `localStorage`).
+  - **Responsive Mobile View**: Single-pane list-to-chat navigation with a back button on screens `< 768px`.
+  - **Signal Message Polish**: Large bubble-less emojis (`😄🔥`), inline timestamps, `sending` → `sent` → `delivered` → `read` status ticks, `"X Unread Messages"` horizontal divider, deleted message tombstones, and a deterministic 60-digit Safety Number modal.
 
 ---
 
 ## Database Schema (`backend/app/models.py`)
 
-Foreign keys and cascading deletes are enforced on every SQLite connection (`PRAGMA foreign_keys=ON` in `database.py`).
+Foreign keys and `ON DELETE CASCADE` are enforced on every SQLite connection via `PRAGMA foreign_keys=ON` in `database.py`.
 
-```text
-users ──< sessions
-  │
-  ├──< contacts (owner_id, contact_user_id, nickname)
-  │
-  ├──< conversation_members (role: admin|member, last_read_message_id) >── conversations
-  │                                                                          │
-  └──< messages (type: text|system|attachment|deleted, reply_to_id,          │
-         │       status: sent|delivered|read, expires_at) >──────────────────┘
-         │
-         ├──< message_reactions (emoji, UNIQUE(message_id, user_id))
-         └──< message_deletions (per-user 'Delete for me', UNIQUE(message_id, user_id))
+```mermaid
+erDiagram
+    users ||--o{ sessions : owns
+    users ||--o{ contacts : saves
+    users ||--o{ conversation_members : joins
+    conversations ||--o{ conversation_members : has
+    conversations ||--o{ messages : contains
+    users ||--o{ messages : sends
+    messages ||--o{ message_reactions : has
+    messages ||--o{ message_deletions : hidden_for
 ```
 
-### Seeded Demo Data (`backend/app/seed.py`)
-On startup (when `users` is empty), the backend seeds:
-- **8 user profiles** with custom illustrated SVG avatars (`Alex Mercer`, `Maya Lin`, `Liam O'Connor`, `Priya Nair`, `Elena Rostova`, `Noah Kim`, `Sofia Alvarez`, `Marcus Vance`).
-- **14 contacts** and **10 conversations** (1:1 chats, `Note to Self`, and **3 groups with custom SVG profile pictures**: `Core Engineering`, `Design & Product`, `Weekend Hike`).
-- **33 messages** (spanning Today, Yesterday, and earlier days, including quoted replies, emoji-only messages, and unread states) + **4 emoji reactions**.
+### Seeded Data (`backend/app/seed.py`)
+On initial startup (`users` empty), SQLite seeds:
+- **8 user profiles** with Signal monogram avatars (`Alex Mercer`, `Maya Lin`, `Liam O'Connor`, `Priya Nair`, `Elena Rostova`, `Noah Kim`, `Sofia Alvarez`, `Marcus Vance`).
+- **14 contacts** and **10 conversations** (direct 1-on-1 chats, `Note to Self`, and **3 groups**: `Core Engineering`, `Design & Product`, `Weekend Hike`).
+- **33 messages** (spanning Today, Yesterday, and earlier days, including quoted replies and unread threads) + **4 emoji reactions**.
 
 ---
 
 ## Core & Bonus Features
 
-- **Authentication & Onboarding**: Phone number or `@username` sign-in with mock OTP (`123456`), profile/avatar setup, 1-click Quick Demo Accounts, `localStorage` + SQLite `sessions` persistence, and server-side logout revocation.
-- **Contacts & Conversation List**: Sorted by recent activity, instant search (`Ctrl+K` / `Cmd+K`), unread filter, unread badges, online/last-seen presence, add/remove contacts, and user directory search.
-- **1-on-1 & Group Messaging**: Real-time WebSocket delivery, typing indicators, read receipts, group creation, Group Details drawer, admin-only controls (rename, add/remove members, promote/demote admins), and leave group (auto-promotes next member if last admin leaves).
-- **Bonus Features**: Emoji reactions, quoted reply-to messages, image & file attachments (`≤ 10 MB`), functional disappearing message timers (`10s`–`24h`), Delete for me / Delete for everyone, Light/Dark/System themes, in-app toast notifications, mobile responsive view, and `"Coming Soon"` placeholders (Calls, Stories, Linked Devices, Backups).
+- **Authentication & Onboarding**: Phone number or `@username` onboarding with mock OTP (`123456`), profile/avatar setup, 1-click Quick Demo Accounts, persistent DB sessions, and logout revocation.
+- **Contacts & Conversation List**: Sorted by latest activity, live search (`Ctrl+K` / `Cmd+K`), unread filter, unread badges, online/last-seen presence, add/remove contacts, and user search.
+- **1-on-1 & Group Messaging**: Real-time WebSocket messaging, typing indicators, delivery/read receipts, group creation, Group Details drawer, admin-only controls (rename, add/remove members, promote/demote admins), and leave group.
+- **Bonus Features**: Emoji reactions, quoted reply-to messages, image & file attachments (`≤ 10 MB`), functional disappearing message timers (`10s`–`24h`), Delete for me / Delete for everyone, Light/Dark/System themes, in-app toast notifications, resizable sidebar, mobile responsive layout, and `"Coming Soon"` placeholders (Calls, Stories, Linked Devices, Backups).
 
 ---
 
-## API & WebSocket Overview
+## API & WebSocket Reference
 
 ### REST Endpoints
 - **Auth**: `POST /api/auth/request-otp`, `POST /api/auth/verify-otp`, `GET /api/auth/demo-users`, `POST /api/auth/demo-login`, `GET /api/auth/me`, `PUT /api/auth/profile`, `POST /api/auth/logout`
@@ -140,7 +133,7 @@ python -m venv .venv
 .\.venv\Scripts\pip.exe install -r requirements.txt
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8001
 ```
-Swagger API docs: `http://127.0.0.1:8001/docs`
+Swagger docs: `http://127.0.0.1:8001/docs`
 
 ### 2. Frontend (`frontend/`)
 ```powershell
@@ -149,7 +142,7 @@ npm install
 # Set NEXT_PUBLIC_API_URL=http://127.0.0.1:8001 in frontend/.env.local
 npm run dev -- --port 3001
 ```
-Open `http://localhost:3001` in two browser windows (normal + incognito) to test live messaging across accounts.
+Open `http://localhost:3001` in two browser windows (normal + incognito) to test real-time messaging across accounts.
 
 ---
 
@@ -157,4 +150,4 @@ Open `http://localhost:3001` in two browser windows (normal + incognito) to test
 
 - **Backend (Render)**: Root Directory `backend`, Build Command `pip install -r requirements.txt`, Start Command `uvicorn app.main:app --host 0.0.0.0 --port $PORT`, `PYTHON_VERSION=3.12.5` (pinned via `backend/.python-version`).
 - **Frontend (Vercel)**: Root Directory `frontend`, Environment Variable `NEXT_PUBLIC_API_URL=https://<your-render-service>.onrender.com`.
-- **Assumptions**: Mock OTP is fixed at `123456`; Signal cryptographic key exchange is simulated via the Safety Number verification modal; Render Free tier spins down after inactivity and re-seeds SQLite cleanly on boot.
+- **Assumptions**: Mock OTP is fixed at `123456`; Signal cryptographic handshakes are simulated via the Safety Number modal; Render Free tier sleeps after ~15 minutes of inactivity and re-seeds SQLite cleanly on boot.
