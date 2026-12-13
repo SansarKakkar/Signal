@@ -12,6 +12,8 @@ import { LockIcon, PhoneIcon } from "@/components/SignalIcons";
 import { useAuth } from "@/context/AuthContext";
 import { useSettings } from "@/context/SettingsContext";
 import {
+  deleteConversation,
+  deleteMessage,
   getConversations,
   getMessages,
   getWebSocketUrl,
@@ -364,6 +366,19 @@ export function SignalShell() {
             )
           );
         }
+      } else if (event.type === "message.deleted") {
+        if (selectedIdRef.current === event.conversation_id) {
+          setMessages((prev) => prev.filter((m) => m.id !== event.message_id));
+        }
+        loadConversations();
+      } else if (event.type === "conversation.deleted") {
+        setConversations((prev) =>
+          prev.filter((c) => c.id !== event.conversation_id)
+        );
+        if (selectedIdRef.current === event.conversation_id) {
+          setSelectedId(null);
+          setMessages([]);
+        }
       } else if (event.type === "conversation.disappearing") {
         setConversations((prev) =>
           prev.map((c) =>
@@ -586,6 +601,36 @@ export function SignalShell() {
     }
   }
 
+  async function handleDeleteMessage(messageId: string) {
+    try {
+      await deleteMessage(messageId);
+      setMessages((prev) => prev.filter((m) => m.id !== messageId));
+      loadConversations();
+    } catch {
+      // Ignore transient errors.
+    }
+  }
+
+  async function handleDeleteConversation() {
+    if (!selectedConv) return;
+    const targetId = selectedConv.id;
+    const targetType = selectedConv.type;
+    try {
+      await deleteConversation(targetId);
+      if (targetType === "note_to_self") {
+        setMessages([]);
+        loadConversations();
+      } else {
+        setConversations((prev) => prev.filter((c) => c.id !== targetId));
+        setSelectedId(null);
+        setMessages([]);
+        loadConversations();
+      }
+    } catch {
+      // Ignore transient errors.
+    }
+  }
+
   function handleTypingChange(isTyping: boolean) {
     if (!selectedConv || !wsRef.current) return;
     if (!settings.typingIndicators) return;
@@ -717,6 +762,8 @@ export function SignalShell() {
               wsConnected={wsConnected}
               onSendMessage={handleSendMessage}
               onToggleReaction={handleToggleReaction}
+              onDeleteMessage={handleDeleteMessage}
+              onDeleteConversation={handleDeleteConversation}
               onSetDisappearingTimer={handleSetDisappearingTimer}
               onTypingChange={handleTypingChange}
               onOpenCallsPlaceholder={() => setActiveTab("calls")}

@@ -54,6 +54,8 @@ interface ChatPaneProps {
     messageType?: "text" | "attachment";
   }) => void;
   onToggleReaction: (messageId: string, emoji: string) => void;
+  onDeleteMessage: (messageId: string) => void;
+  onDeleteConversation: () => void;
   onSetDisappearingTimer: (ttlSeconds: number | null) => void;
   onTypingChange: (isTyping: boolean) => void;
   onOpenCallsPlaceholder: () => void;
@@ -137,6 +139,8 @@ export function ChatPane({
   wsConnected,
   onSendMessage,
   onToggleReaction,
+  onDeleteMessage,
+  onDeleteConversation,
   onSetDisappearingTimer,
   onTypingChange,
   onOpenCallsPlaceholder,
@@ -149,6 +153,9 @@ export function ChatPane({
   const [chatSearch, setChatSearch] = useState("");
   const [showSafetyModal, setShowSafetyModal] = useState(false);
   const [showTimerMenu, setShowTimerMenu] = useState(false);
+  const [showHeaderMenu, setShowHeaderMenu] = useState(false);
+  const [confirmDeleteChat, setConfirmDeleteChat] = useState(false);
+  const [actionMenuMsgId, setActionMenuMsgId] = useState<string | null>(null);
   const [replyingTo, setReplyingTo] = useState<MessageItem | null>(null);
   const [reactionPickerMsgId, setReactionPickerMsgId] = useState<string | null>(
     null
@@ -173,6 +180,9 @@ export function ChatPane({
     setChatSearch("");
     setShowEmojiPicker(false);
     setShowTimerMenu(false);
+    setShowHeaderMenu(false);
+    setConfirmDeleteChat(false);
+    setActionMenuMsgId(null);
     setReplyingTo(null);
     setReactionPickerMsgId(null);
     setPendingUpload(null);
@@ -184,6 +194,9 @@ export function ChatPane({
       if (e.key === "Escape") {
         setShowEmojiPicker(false);
         setShowTimerMenu(false);
+        setShowHeaderMenu(false);
+        setConfirmDeleteChat(false);
+        setActionMenuMsgId(null);
         setReactionPickerMsgId(null);
         setReplyingTo(null);
       }
@@ -451,23 +464,90 @@ export function ChatPane({
           <button
             type="button"
             onClick={() => {
-              if (conversation.type === "group" && onToggleGroupInfo) {
-                onToggleGroupInfo();
-              } else if (conversation.other_user) {
-                setShowSafetyModal(true);
-              } else {
-                setToast("Note to Self syncs privately to your account.");
-              }
+              setConfirmDeleteChat(false);
+              setShowHeaderMenu((prev) => !prev);
             }}
-            title={
-              conversation.type === "group"
-                ? "Group details & members"
-                : "Safety number & details"
-            }
+            title="Conversation options"
             className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             <MoreDotsIcon className="h-[18px] w-[18px]" />
           </button>
+
+          {showHeaderMenu && (
+            <div
+              onMouseLeave={() => {
+                setShowHeaderMenu(false);
+                setConfirmDeleteChat(false);
+              }}
+              className="absolute right-0 top-10 z-30 w-52 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-chat)] py-1.5 shadow-lg text-xs"
+            >
+              {conversation.type === "group" && onToggleGroupInfo && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowHeaderMenu(false);
+                    onToggleGroupInfo();
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                >
+                  Group details &amp; members
+                </button>
+              )}
+              {conversation.other_user && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowHeaderMenu(false);
+                    setShowSafetyModal(true);
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                >
+                  View safety number
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowHeaderMenu(false);
+                  setShowSearch(true);
+                }}
+                className="w-full px-3.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                Search messages
+              </button>
+              <div className="my-1 border-t border-[var(--border-hairline)]" />
+              {!confirmDeleteChat ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteChat(true)}
+                  className="w-full px-3.5 py-2 text-left font-medium text-red-600 hover:bg-red-500/10 cursor-pointer"
+                >
+                  {conversation.type === "note_to_self"
+                    ? "Clear Note to Self"
+                    : conversation.type === "group"
+                      ? "Leave & delete group"
+                      : "Delete chat"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowHeaderMenu(false);
+                    setConfirmDeleteChat(false);
+                    onDeleteConversation();
+                  }}
+                  className="w-full bg-red-600 px-3.5 py-2 text-left font-semibold text-white hover:bg-red-700 cursor-pointer"
+                >
+                  Confirm{" "}
+                  {conversation.type === "note_to_self"
+                    ? "clear notes"
+                    : conversation.type === "group"
+                      ? "leave group"
+                      : "delete chat"}
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </header>
 
@@ -689,7 +769,7 @@ export function ChatPane({
                         }`}
                       >
                         {/* Hover Actions */}
-                        <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 text-[var(--text-secondary)] transition shrink-0">
+                        <div className="relative opacity-0 group-hover:opacity-100 flex items-center gap-0.5 text-[var(--text-secondary)] transition shrink-0">
                           <button
                             type="button"
                             onClick={() =>
@@ -715,15 +795,49 @@ export function ChatPane({
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(msg.body);
-                              setToast("Copied message");
-                            }}
-                            title="Copy"
+                            onClick={() =>
+                              setActionMenuMsgId((prev) =>
+                                prev === msg.id ? null : msg.id
+                              )
+                            }
+                            title="Message options"
                             className="rounded-full p-1 hover:bg-[var(--bg-hover)] cursor-pointer"
                           >
                             <MoreDotsIcon className="h-3.5 w-3.5" />
                           </button>
+
+                          {actionMenuMsgId === msg.id && (
+                            <div
+                              onMouseLeave={() => setActionMenuMsgId(null)}
+                              className={`absolute bottom-7 z-30 w-40 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-chat)] py-1 shadow-lg text-xs ${
+                                isOutgoing ? "right-0" : "left-0"
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(msg.body);
+                                  setActionMenuMsgId(null);
+                                  setToast("Copied message");
+                                }}
+                                className="w-full px-3 py-1.5 text-left text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                              >
+                                Copy message
+                              </button>
+                              {isOutgoing && !msg.id.startsWith("temp-") && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setActionMenuMsgId(null);
+                                    onDeleteMessage(msg.id);
+                                  }}
+                                  className="w-full px-3 py-1.5 text-left font-medium text-red-600 hover:bg-red-500/10 cursor-pointer"
+                                >
+                                  Delete for everyone
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
 
                         {emojiOnly ? (

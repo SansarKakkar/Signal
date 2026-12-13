@@ -106,6 +106,15 @@ export type WsServerEvent =
       reactions: ReactionItem[];
     }
   | {
+      type: "message.deleted";
+      conversation_id: string;
+      message_id: string;
+    }
+  | {
+      type: "conversation.deleted";
+      conversation_id: string;
+    }
+  | {
       type: "typing.start" | "typing.stop";
       conversation_id: string;
       user_id: string;

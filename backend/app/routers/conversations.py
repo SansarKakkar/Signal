@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -775,3 +775,54 @@ async def set_disappearing_timer(
         },
     )
     return await build_conversation_summary(db, conv, current_user, {})
+
+
+@router.delete("/{conversation_id}")
+async def delete_conversation(
+    conversation_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    """Delete a direct chat, clear Note to Self, or leave a group chat."""
+    conv = await db.scalar(
+        select(Conversation)
+        .options(selectinload(Conversation.members).selectinload(ConversationMember.user))
+        .execution_options(populate_existing=True)
+        .where(Conversation.id == conversation_id)
+    )
+    if not conv:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Conversation not found.",
+        )
+
+    my_member = next((m for m in conv.members if m.user_id == current_user.id), None)
+    if not my_member:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not a member of this conversation.",
+        )
+
+    if conv.type == "note_to_self":
+        my_member.last_read_message_id = None
+        await db.execute(delete(Message).where(Message.conversation_id == conv.id))
+        await db.commit()
+        await manager.send_to_user(
+            current_user.id,
+            {"type": "group.updated", "conversation_id": conv.id},
+        )
+        return {"status": "cleared"}
+
+    if conv.type == "group":
+        return await remove_or_leave_group(
+            conversation_id, current_user.id, current_user, db
+        )
+
+    member_ids = [m.user_id for m in conv.members]
+    await db.delete(conv)
+    await db.commit()
+    await manager.broadcast_to_users(
+        member_ids,
+        {"type": "conversation.deleted", "conversation_id": conversation_id},
+    )
+    return {"status": "deleted"}

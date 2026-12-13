@@ -201,6 +201,19 @@ export const toggleReaction = (messageId: string, emoji: string) =>
     body: JSON.stringify({ emoji }),
   });
 
+export const deleteMessage = (messageId: string) =>
+  apiFetch<{ status: string; message_id: string }>(
+    `/api/messages/${messageId}`,
+    {
+      method: "DELETE",
+    }
+  );
+
+export const deleteConversation = (conversationId: string) =>
+  apiFetch<{ status: string }>(`/api/conversations/${conversationId}`, {
+    method: "DELETE",
+  });
+
 export const setDisappearingTimer = (
   conversationId: string,
   ttlSeconds: number | null

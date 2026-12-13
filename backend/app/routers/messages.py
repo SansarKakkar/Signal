@@ -424,6 +424,56 @@ async def toggle_reaction(
     return serialized
 
 
+@router.delete("/api/messages/{message_id}")
+async def delete_message(
+    message_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    """Delete a message sent by current_user and broadcast removal over WebSockets."""
+    msg = await db.scalar(select(Message).where(Message.id == message_id))
+    if not msg:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Message not found.",
+        )
+
+    if msg.sender_id != current_user.id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only delete your own messages.",
+        )
+
+    conv, members, _ = await _get_conversation_with_members(
+        db, msg.conversation_id, current_user.id
+    )
+
+    prev_msg_id = await db.scalar(
+        select(Message.id)
+        .where(Message.conversation_id == conv.id, Message.id != msg.id)
+        .order_by(Message.created_at.desc())
+        .limit(1)
+    )
+    for member in members:
+        if member.last_read_message_id == msg.id:
+            member.last_read_message_id = prev_msg_id
+
+    conv_id = msg.conversation_id
+    deleted_id = msg.id
+    await db.delete(msg)
+    await db.commit()
+
+    await manager.broadcast_to_users(
+        [m.user_id for m in members],
+        {
+            "type": "message.deleted",
+            "conversation_id": conv_id,
+            "message_id": deleted_id,
+        },
+    )
+    return {"status": "deleted", "message_id": deleted_id}
+
+
 @router.post("/api/conversations/{conversation_id}/read")
 async def mark_read_rest(
     conversation_id: str,
