@@ -87,7 +87,7 @@ export function ChatListSidebar({
             type="button"
             onClick={onOpenNewChat}
             title="New chat or contact (Compose)"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-primary)] transition hover:bg-black/5 cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-primary)] transition hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             <ComposeIcon className="h-[18px] w-[18px]" />
           </button>
@@ -96,7 +96,7 @@ export function ChatListSidebar({
             type="button"
             onClick={() => setMenuOpen((prev) => !prev)}
             title="More options"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-primary)] transition hover:bg-black/5 cursor-pointer"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-primary)] transition hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             <MoreDotsIcon className="h-5 w-5" />
           </button>
@@ -181,7 +181,7 @@ export function ChatListSidebar({
           className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition cursor-pointer ${
             unreadOnly
               ? "bg-[var(--signal-blue)] text-white"
-              : "text-[var(--text-secondary)] hover:bg-black/5"
+              : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
           <FilterLinesIcon className="h-4 w-4" />

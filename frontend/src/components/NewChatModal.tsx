@@ -193,7 +193,7 @@ export function NewChatModal({
               type="text"
               value={newIdentifier}
               onChange={(e) => setNewIdentifier(e.target.value)}
-              placeholder="+91 73473 31955 or @elena"
+              placeholder="+1 415 555 0142 or @elena"
               className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-chat)] px-3 py-2 text-sm outline-none focus:border-[var(--signal-blue)]"
               required
             />

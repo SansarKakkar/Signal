@@ -187,7 +187,7 @@ export function OnboardingFlow() {
                 type="text"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="+91 94167 27720 or @sansar"
+                placeholder="+1 415 555 0101 or @alex"
                 className="w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] outline-none focus:border-[var(--signal-blue)]"
                 required
               />

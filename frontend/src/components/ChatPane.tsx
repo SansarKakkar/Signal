@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
+import { SafetyNumberModal } from "@/components/SafetyNumberModal";
 import {
   EmojiSmileyIcon,
   GroupAvatarIcon,
@@ -19,6 +20,7 @@ import {
   VerifiedCheckIcon,
   VideoIcon,
 } from "@/components/SignalIcons";
+import { useSettings } from "@/context/SettingsContext";
 import {
   formatDayLabel,
   formatMessageTime,
@@ -82,7 +84,9 @@ export function ChatPane({
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [chatSearch, setChatSearch] = useState("");
+  const [showSafetyModal, setShowSafetyModal] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const { settings, toggleUserVerified } = useSettings();
 
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -335,9 +339,24 @@ export function ChatPane({
             </div>
 
             {conversation.other_user && (
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                {conversation.other_user.phone_number}
-              </p>
+              <>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  {conversation.other_user.phone_number}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowSafetyModal(true)}
+                  className="mt-2 inline-flex items-center gap-1 rounded-full bg-[var(--bg-surface-card)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                >
+                  {settings.verifiedUserIds.includes(conversation.other_user.id) ? (
+                    <span className="text-emerald-600">
+                      Safety number verified ✓
+                    </span>
+                  ) : (
+                    <span>Name not verified · View safety number</span>
+                  )}
+                </button>
+              </>
             )}
 
             <p className="mt-2 text-xs text-[var(--text-secondary)]">
@@ -359,6 +378,20 @@ export function ChatPane({
               </button>
             )}
           </div>
+        )}
+
+        {showSafetyModal && conversation.other_user && (
+          <SafetyNumberModal
+            currentUserId={currentUserId}
+            otherUser={conversation.other_user}
+            isVerified={settings.verifiedUserIds.includes(
+              conversation.other_user.id
+            )}
+            onToggleVerified={() =>
+              toggleUserVerified(conversation.other_user!.id)
+            }
+            onClose={() => setShowSafetyModal(false)}
+          />
         )}
 
         {loading ? (

@@ -6,6 +6,7 @@
   --bg-rail: #ececef;
   --bg-sidebar: #f6f6f7;
   --bg-chat: #ffffff;
+  --bg-surface-card: #f3f4f6;
   --bg-hover: #ebebee;
   --bg-active-chat: #e3e4e8;
   --bg-input: #f0f0f2;
@@ -19,17 +20,18 @@
 .dark {
   --signal-blue: #3a76f0;
   --signal-blue-hover: #4b84f5;
-  --bg-rail: #121214;
-  --bg-sidebar: #18181b;
-  --bg-chat: #121214;
-  --bg-hover: #252529;
-  --bg-active-chat: #2c2c31;
-  --bg-input: #252529;
-  --bubble-incoming: #2a2a2e;
-  --bubble-outgoing: #3a76f0;
+  --bg-rail: #161719;
+  --bg-sidebar: #1b1c1f;
+  --bg-chat: #121315;
+  --bg-surface-card: #1d1e22;
+  --bg-hover: #26272b;
+  --bg-active-chat: #2e3035;
+  --bg-input: #25262a;
+  --bubble-incoming: #2b2c30;
+  --bubble-outgoing: #2c6bed;
   --text-primary: #f4f4f5;
   --text-secondary: #a1a1aa;
-  --border-hairline: #27272a;
+  --border-hairline: #2c2d32;
 }
 
 body {

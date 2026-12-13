@@ -34,7 +34,7 @@ export function LeftRail({
           type="button"
           onClick={onToggleSidebar}
           title="Toggle chat list"
-          className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-primary)] transition hover:bg-black/5 cursor-pointer"
+          className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-primary)] transition hover:bg-[var(--bg-hover)] cursor-pointer"
         >
           <HamburgerIcon className="h-5 w-5" />
         </button>
@@ -45,8 +45,8 @@ export function LeftRail({
           title="Chats"
           className={`relative flex h-10 w-10 items-center justify-center rounded-xl transition cursor-pointer ${
             activeTab === "chats"
-              ? "bg-black/10 text-[var(--text-primary)]"
-              : "text-[var(--text-secondary)] hover:bg-black/5"
+              ? "bg-[var(--bg-active-chat)] text-[var(--text-primary)]"
+              : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
           <ChatsIcon active={activeTab === "chats"} className="h-5 w-5" />
@@ -63,8 +63,8 @@ export function LeftRail({
           title="Calls"
           className={`flex h-10 w-10 items-center justify-center rounded-xl transition cursor-pointer ${
             activeTab === "calls"
-              ? "bg-black/10 text-[var(--text-primary)]"
-              : "text-[var(--text-secondary)] hover:bg-black/5"
+              ? "bg-[var(--bg-active-chat)] text-[var(--text-primary)]"
+              : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
           <PhoneIcon className="h-5 w-5" />
@@ -76,8 +76,8 @@ export function LeftRail({
           title="Stories"
           className={`flex h-10 w-10 items-center justify-center rounded-xl transition cursor-pointer ${
             activeTab === "stories"
-              ? "bg-black/10 text-[var(--text-primary)]"
-              : "text-[var(--text-secondary)] hover:bg-black/5"
+              ? "bg-[var(--bg-active-chat)] text-[var(--text-primary)]"
+              : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
           }`}
         >
           <StoriesIcon className="h-5 w-5" />

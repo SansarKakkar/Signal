@@ -1,15 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Avatar } from "@/components/Avatar";
 import { ChatListSidebar } from "@/components/ChatListSidebar";
 import { ChatPane } from "@/components/ChatPane";
 import { CreateGroupModal } from "@/components/CreateGroupModal";
 import { GroupInfoDrawer } from "@/components/GroupInfoDrawer";
 import { LeftRail, type RailTab } from "@/components/LeftRail";
 import { NewChatModal } from "@/components/NewChatModal";
+import { SettingsPane } from "@/components/SettingsPane";
 import { LockIcon, PhoneIcon } from "@/components/SignalIcons";
 import { useAuth } from "@/context/AuthContext";
+import { useSettings } from "@/context/SettingsContext";
 import {
   getConversations,
   getMessages,
@@ -25,6 +26,7 @@ import type {
 
 export function SignalShell() {
   const { user, token, signOut } = useAuth();
+  const { settings } = useSettings();
 
   const [activeTab, setActiveTab] = useState<RailTab>("chats");
   const [sidebarVisible, setSidebarVisible] = useState(true);
@@ -47,9 +49,16 @@ export function SignalShell() {
     Record<string, Record<string, string>>
   >({});
   const [wsConnected, setWsConnected] = useState(false);
+  const [incomingToast, setIncomingToast] = useState<{
+    conversationId: string;
+    title: string;
+    body: string;
+  } | null>(null);
 
   const wsRef = useRef<WebSocket | null>(null);
   const selectedIdRef = useRef<string | null>(null);
+  const activeTabRef = useRef<RailTab>("chats");
+  const settingsRef = useRef(settings);
   const typingTimeoutsRef = useRef<Record<string, ReturnType<typeof setTimeout>>>(
     {}
   );
@@ -57,6 +66,20 @@ export function SignalShell() {
   useEffect(() => {
     selectedIdRef.current = selectedId;
   }, [selectedId]);
+
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+
+  useEffect(() => {
+    if (!incomingToast) return;
+    const id = setTimeout(() => setIncomingToast(null), 4000);
+    return () => clearTimeout(id);
+  }, [incomingToast]);
 
   const loadConversations = useCallback(async () => {
     try {
@@ -102,7 +125,7 @@ export function SignalShell() {
         setFirstUnreadId(res.first_unread_message_id);
         setUnreadDividerCount(res.unread_count);
 
-        if (res.unread_count > 0) {
+        if (res.unread_count > 0 && settingsRef.current.readReceipts) {
           const lastId = res.messages[res.messages.length - 1]?.id;
           markConversationRead(selectedId, lastId).catch(() => {});
           setConversations((prev) =>
@@ -164,7 +187,9 @@ export function SignalShell() {
     function handleWsEvent(event: WsServerEvent) {
       if (event.type === "message.new") {
         const msg = event.message;
-        const isCurrentChat = selectedIdRef.current === event.conversation_id;
+        const isCurrentChat =
+          activeTabRef.current === "chats" &&
+          selectedIdRef.current === event.conversation_id;
 
         if (isCurrentChat) {
           setMessages((prev) => {
@@ -180,7 +205,7 @@ export function SignalShell() {
             return [...prev, msg];
           });
 
-          if (msg.sender_id !== user?.id) {
+          if (msg.sender_id !== user?.id && settingsRef.current.readReceipts) {
             wsRef.current?.send(
               JSON.stringify({
                 type: "message.read",
@@ -189,6 +214,23 @@ export function SignalShell() {
               })
             );
           }
+        } else if (
+          msg.sender_id !== user?.id &&
+          msg.type !== "system" &&
+          settingsRef.current.notificationsEnabled
+        ) {
+          const mode = settingsRef.current.notificationPreview;
+          const senderLabel = msg.sender_name || "New message";
+          setIncomingToast({
+            conversationId: event.conversation_id,
+            title: mode === "none" ? "Signal" : senderLabel,
+            body:
+              mode === "full"
+                ? msg.body
+                : mode === "name"
+                  ? "Sent you a message"
+                  : "New encrypted message",
+          });
         }
 
         // Update conversation preview, unread count, and move thread to top.
@@ -436,6 +478,7 @@ export function SignalShell() {
 
   function handleTypingChange(isTyping: boolean) {
     if (!selectedConv || !wsRef.current) return;
+    if (!settings.typingIndicators) return;
     if (wsRef.current.readyState !== WebSocket.OPEN) return;
     wsRef.current.send(
       JSON.stringify({
@@ -523,39 +566,7 @@ export function SignalShell() {
         )}
 
         {activeTab === "settings" && (
-          <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
-            <Avatar
-              name={user.display_name}
-              color={user.avatar_color}
-              imageUrl={user.avatar_url}
-              size="xl"
-              online={user.is_online}
-            />
-            <h2 className="mt-4 text-lg font-semibold">{user.display_name}</h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              {user.phone_number}
-              {user.username ? ` · @${user.username}` : ""}
-            </p>
-            <p className="mt-3 max-w-sm text-xs text-[var(--text-secondary)]">
-              Full Signal Settings (Appearance, Privacy, Notifications, Linked Devices) will be added in Feature 6.
-            </p>
-            <div className="mt-5 flex gap-3">
-              <button
-                type="button"
-                onClick={() => setActiveTab("chats")}
-                className="rounded-full bg-[var(--signal-blue)] px-5 py-2 text-xs font-medium text-white hover:bg-[var(--signal-blue-hover)] cursor-pointer"
-              >
-                Back to Chats
-              </button>
-              <button
-                type="button"
-                onClick={signOut}
-                className="rounded-full border border-[var(--border-hairline)] px-5 py-2 text-xs font-medium text-red-600 hover:bg-red-50 cursor-pointer"
-              >
-                Log out
-              </button>
-            </div>
-          </div>
+          <SettingsPane onBackToChats={() => setActiveTab("chats")} />
         )}
 
         {activeTab === "chats" && !selectedConv && (
@@ -622,6 +633,31 @@ export function SignalShell() {
           onClose={() => setShowCreateGroup(false)}
           onGroupCreated={handleSelectFromModal}
         />
+      )}
+
+      {/* Real-Time In-App Notification Toast */}
+      {incomingToast && (
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedId(incomingToast.conversationId);
+            setActiveTab("chats");
+            setIncomingToast(null);
+          }}
+          className="fixed top-4 right-4 z-50 flex max-w-xs items-start gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-chat)] p-3.5 text-left shadow-xl transition hover:bg-[var(--bg-hover)] cursor-pointer"
+        >
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--signal-blue)] text-xs font-semibold text-white">
+            S
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-xs font-semibold">
+              {incomingToast.title}
+            </div>
+            <div className="truncate text-xs text-[var(--text-secondary)]">
+              {incomingToast.body}
+            </div>
+          </div>
+        </button>
       )}
     </div>
   );

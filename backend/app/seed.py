@@ -15,7 +15,7 @@ from app.models import (
 
 async def seed_database(session: AsyncSession) -> bool:
     """
-    Populate the SQLite database with realistic Signal demo data if no users exist.
+    Populate the SQLite database with rich fictional Signal demo data if empty.
 
     Returns True if seed data was inserted, False if the database was already populated.
     """
@@ -25,223 +25,403 @@ async def seed_database(session: AsyncSession) -> bool:
 
     now = datetime.now(timezone.utc)
 
-    # 1. Seed Users (primary demo account matches the Signal Desktop profile)
-    sansar = User(
-        phone_number="+91 94167 27720",
-        username="sansar",
-        display_name="Sansar",
-        about="Building secure messaging with Signal UX",
+    # 1. Seed 8 fictional demo users (using reserved 555 / drama test numbers)
+    alex = User(
+        phone_number="+1 415 555 0101",
+        username="alex",
+        display_name="Alex Mercer",
+        about="Building privacy-first software",
         avatar_color="#3A76F0",
         is_online=True,
         last_seen_at=now,
-    )
-    tamanjot = User(
-        phone_number="+91 73473 31955",
-        username="tamanjot",
-        display_name="Tamanjot Kaur",
-        about="Available",
-        avatar_color="#7C5CFC",
-        is_online=True,
-        last_seen_at=now - timedelta(minutes=1),
-    )
-    aarav = User(
-        phone_number="+91 98111 44556",
-        username="aarav",
-        display_name="Aarav Sharma",
-        about="At work",
-        avatar_color="#0E9F6E",
-        is_online=False,
-        last_seen_at=now - timedelta(minutes=12),
     )
     maya = User(
         phone_number="+1 415 555 0142",
         username="maya",
         display_name="Maya Lin",
-        about="Product Design",
+        about="Product Design · San Francisco",
         avatar_color="#E02424",
         is_online=True,
-        last_seen_at=now,
+        last_seen_at=now - timedelta(minutes=1),
+    )
+    liam = User(
+        phone_number="+1 212 555 0178",
+        username="liam",
+        display_name="Liam O'Connor",
+        about="Coffee & distributed systems",
+        avatar_color="#0E9F6E",
+        is_online=True,
+        last_seen_at=now - timedelta(minutes=3),
+    )
+    priya = User(
+        phone_number="+1 650 555 0194",
+        username="priya",
+        display_name="Priya Nair",
+        about="In deep focus until 4 PM",
+        avatar_color="#7C5CFC",
+        is_online=False,
+        last_seen_at=now - timedelta(minutes=14),
     )
     elena = User(
-        phone_number="+44 7700 900412",
+        phone_number="+44 20 7946 0192",
         username="elena",
         display_name="Elena Rostova",
-        about="Battery about to die",
+        about="London · Traveling this week",
         avatar_color="#D97706",
         is_online=False,
         last_seen_at=now - timedelta(hours=2),
     )
+    noah = User(
+        phone_number="+1 310 555 0133",
+        username="noah",
+        display_name="Noah Kim",
+        about="Available",
+        avatar_color="#0891B2",
+        is_online=True,
+        last_seen_at=now,
+    )
+    sofia = User(
+        phone_number="+1 305 555 0165",
+        username="sofia",
+        display_name="Sofia Alvarez",
+        about="Typography & dark themes",
+        avatar_color="#DB2777",
+        is_online=False,
+        last_seen_at=now - timedelta(minutes=45),
+    )
+    marcus = User(
+        phone_number="+1 206 555 0189",
+        username="marcus",
+        display_name="Marcus Vance",
+        about="On-call rotation",
+        avatar_color="#4F46E5",
+        is_online=False,
+        last_seen_at=now - timedelta(days=1),
+    )
 
-    session.add_all([sansar, tamanjot, aarav, maya, elena])
+    session.add_all([alex, maya, liam, priya, elena, noah, sofia, marcus])
     await session.flush()
 
-    # 2. Seed Contacts for Sansar
+    # 2. Seed Contacts
     session.add_all(
         [
-            Contact(owner_id=sansar.id, contact_user_id=tamanjot.id),
-            Contact(owner_id=sansar.id, contact_user_id=aarav.id),
-            Contact(owner_id=sansar.id, contact_user_id=maya.id),
-            Contact(owner_id=sansar.id, contact_user_id=elena.id),
-            Contact(owner_id=tamanjot.id, contact_user_id=sansar.id),
+            Contact(owner_id=alex.id, contact_user_id=maya.id),
+            Contact(owner_id=alex.id, contact_user_id=liam.id),
+            Contact(owner_id=alex.id, contact_user_id=priya.id),
+            Contact(owner_id=alex.id, contact_user_id=elena.id),
+            Contact(owner_id=alex.id, contact_user_id=noah.id),
+            Contact(owner_id=alex.id, contact_user_id=sofia.id),
+            Contact(owner_id=maya.id, contact_user_id=alex.id),
+            Contact(owner_id=maya.id, contact_user_id=sofia.id),
+            Contact(owner_id=maya.id, contact_user_id=liam.id),
+            Contact(owner_id=liam.id, contact_user_id=alex.id),
+            Contact(owner_id=liam.id, contact_user_id=priya.id),
         ]
     )
 
-    # 3. Seed Conversations
-    direct_tamanjot = Conversation(
+    # 3. Seed Conversations (1:1s, Groups, and Note to Self)
+    direct_maya = Conversation(
         type="direct",
-        created_by=sansar.id,
-        created_at=now - timedelta(minutes=50),
+        created_by=alex.id,
+        created_at=now - timedelta(days=1, hours=3),
         updated_at=now - timedelta(minutes=1),
     )
-    group_hi = Conversation(
+    group_eng = Conversation(
         type="group",
-        name="hi",
-        created_by=sansar.id,
-        created_at=now - timedelta(minutes=40),
-        updated_at=now - timedelta(minutes=18),
+        name="Core Engineering",
+        created_by=alex.id,
+        created_at=now - timedelta(days=1, hours=2),
+        updated_at=now - timedelta(minutes=6),
     )
-    note_to_self = Conversation(
+    note_alex = Conversation(
         type="note_to_self",
         name="Note to Self",
-        created_by=sansar.id,
-        created_at=now - timedelta(minutes=30),
-        updated_at=now - timedelta(minutes=19),
+        created_by=alex.id,
+        created_at=now - timedelta(hours=5),
+        updated_at=now - timedelta(minutes=15),
     )
-    group_hello = Conversation(
+    group_design = Conversation(
         type="group",
-        name="hello",
-        created_by=sansar.id,
-        created_at=now - timedelta(minutes=60),
-        updated_at=now - timedelta(minutes=45),
+        name="Design & Product",
+        created_by=maya.id,
+        created_at=now - timedelta(days=1),
+        updated_at=now - timedelta(minutes=28),
     )
-    direct_aarav = Conversation(
+    direct_liam = Conversation(
         type="direct",
-        created_by=aarav.id,
-        created_at=now - timedelta(hours=3),
-        updated_at=now - timedelta(hours=1),
+        created_by=liam.id,
+        created_at=now - timedelta(hours=6),
+        updated_at=now - timedelta(minutes=42),
+    )
+    group_hike = Conversation(
+        type="group",
+        name="Weekend Hike",
+        created_by=noah.id,
+        created_at=now - timedelta(days=2),
+        updated_at=now - timedelta(hours=3),
+    )
+    direct_priya = Conversation(
+        type="direct",
+        created_by=priya.id,
+        created_at=now - timedelta(days=1, hours=4),
+        updated_at=now - timedelta(hours=5),
+    )
+    direct_elena = Conversation(
+        type="direct",
+        created_by=alex.id,
+        created_at=now - timedelta(days=2, hours=2),
+        updated_at=now - timedelta(days=1, hours=1),
+    )
+    note_maya = Conversation(
+        type="note_to_self",
+        name="Note to Self",
+        created_by=maya.id,
+        created_at=now - timedelta(hours=4),
+        updated_at=now - timedelta(hours=4),
     )
 
     session.add_all(
-        [direct_tamanjot, group_hi, note_to_self, group_hello, direct_aarav]
+        [
+            direct_maya,
+            group_eng,
+            note_alex,
+            group_design,
+            direct_liam,
+            group_hike,
+            direct_priya,
+            direct_elena,
+            note_maya,
+        ]
     )
     await session.flush()
 
-    # 4. Seed Messages (created before setting last_read_message_id so unread counts work accurately)
-    m_tam_sys = Message(
-        conversation_id=direct_tamanjot.id,
+    # 4. Seed Messages across Today and Yesterday
+    m_maya_sys = Message(
+        conversation_id=direct_maya.id,
         sender_id=None,
         type="system",
-        body="You started this chat with +91 73473 31955",
+        body="You started this chat with +1 415 555 0142",
         status="read",
-        created_at=now - timedelta(minutes=20),
+        created_at=now - timedelta(days=1, hours=2),
     )
-    m_tam_1 = Message(
-        conversation_id=direct_tamanjot.id,
-        sender_id=sansar.id,
+    m_maya_1 = Message(
+        conversation_id=direct_maya.id,
+        sender_id=alex.id,
         type="text",
-        body="hi",
+        body="Hey Maya! Just finished polishing the chat bubble spacing.",
         status="read",
-        created_at=now - timedelta(minutes=10),
+        created_at=now - timedelta(minutes=25),
     )
-    m_tam_2 = Message(
-        conversation_id=direct_tamanjot.id,
-        sender_id=sansar.id,
+    m_maya_2 = Message(
+        conversation_id=direct_maya.id,
+        sender_id=alex.id,
         type="text",
-        body="😄😄",
+        body="😄🔥",
         status="read",
-        created_at=now - timedelta(minutes=8),
+        created_at=now - timedelta(minutes=23),
     )
-    m_tam_3 = Message(
-        conversation_id=direct_tamanjot.id,
-        sender_id=tamanjot.id,
+    m_maya_3 = Message(
+        conversation_id=direct_maya.id,
+        sender_id=maya.id,
         type="text",
-        body="Hey there!",
+        body="Looks super clean! Are we still syncing at 3 PM?",
         status="delivered",
-        created_at=now - timedelta(minutes=4),
+        created_at=now - timedelta(minutes=3),
     )
-    m_tam_4 = Message(
-        conversation_id=direct_tamanjot.id,
-        sender_id=tamanjot.id,
+    m_maya_4 = Message(
+        conversation_id=direct_maya.id,
+        sender_id=maya.id,
         type="text",
-        body="🤭",
+        body="🙌",
         status="delivered",
         created_at=now - timedelta(minutes=1),
     )
 
-    m_hi_sys = Message(
-        conversation_id=group_hi.id,
+    m_eng_sys = Message(
+        conversation_id=group_eng.id,
         sender_id=None,
         type="system",
-        body="You created the group",
+        body="Alex Mercer created the group",
         status="read",
-        created_at=now - timedelta(minutes=39),
+        created_at=now - timedelta(days=1, hours=2),
     )
-    m_hi_1 = Message(
-        conversation_id=group_hi.id,
-        sender_id=sansar.id,
+    m_eng_1 = Message(
+        conversation_id=group_eng.id,
+        sender_id=alex.id,
         type="text",
-        body="hello",
+        body="WebSocket presence and read receipts are live on staging.",
+        status="read",
+        created_at=now - timedelta(minutes=35),
+    )
+    m_eng_2 = Message(
+        conversation_id=group_eng.id,
+        sender_id=liam.id,
+        type="text",
+        body="Awesome — latency looks under 20ms on local SQLite.",
+        status="read",
+        created_at=now - timedelta(minutes=12),
+    )
+    m_eng_3 = Message(
+        conversation_id=group_eng.id,
+        sender_id=noah.id,
+        type="text",
+        body="Nice! I'll run load tests right after lunch.",
         status="delivered",
-        created_at=now - timedelta(minutes=18),
+        created_at=now - timedelta(minutes=6),
     )
 
-    m_note_1 = Message(
-        conversation_id=note_to_self.id,
-        sender_id=sansar.id,
+    m_note_alex_1 = Message(
+        conversation_id=note_alex.id,
+        sender_id=alex.id,
         type="text",
-        body="Remember to verify safety numbers and deploy FastAPI + Next.js",
+        body="Checklist: verify safety numbers, test group admin controls, update README.",
         status="read",
-        created_at=now - timedelta(minutes=19),
+        created_at=now - timedelta(minutes=15),
+    )
+    m_note_maya_1 = Message(
+        conversation_id=note_maya.id,
+        sender_id=maya.id,
+        type="text",
+        body="Color palette check: #2C6BED Signal blue, #E9E9EB incoming bubble.",
+        status="read",
+        created_at=now - timedelta(hours=4),
     )
 
-    m_hello_sys = Message(
-        conversation_id=group_hello.id,
+    m_design_sys = Message(
+        conversation_id=group_design.id,
         sender_id=None,
         type="system",
-        body="You created the group",
+        body="Maya Lin created the group",
         status="read",
-        created_at=now - timedelta(minutes=59),
+        created_at=now - timedelta(days=1),
     )
-    m_hello_1 = Message(
-        conversation_id=group_hello.id,
-        sender_id=sansar.id,
+    m_design_1 = Message(
+        conversation_id=group_design.id,
+        sender_id=maya.id,
         type="text",
-        body="hi",
+        body="Shared the updated Signal Desktop rail icons!",
+        status="read",
+        created_at=now - timedelta(minutes=40),
+    )
+    m_design_2 = Message(
+        conversation_id=group_design.id,
+        sender_id=sofia.id,
+        type="text",
+        body="The hairline dividers and pill search bar look spot on.",
+        status="read",
+        created_at=now - timedelta(minutes=32),
+    )
+    m_design_3 = Message(
+        conversation_id=group_design.id,
+        sender_id=alex.id,
+        type="text",
+        body="Agreed, shipping this layout today.",
         status="delivered",
-        created_at=now - timedelta(minutes=45),
+        created_at=now - timedelta(minutes=28),
     )
 
-    m_aarav_1 = Message(
-        conversation_id=direct_aarav.id,
-        sender_id=aarav.id,
+    m_liam_1 = Message(
+        conversation_id=direct_liam.id,
+        sender_id=liam.id,
         type="text",
-        body="Did you finish the SQLite schema for the Signal clone?",
+        body="Did you keep database-backed sessions instead of JWT?",
         status="read",
-        created_at=now - timedelta(hours=1, minutes=5),
+        created_at=now - timedelta(minutes=50),
     )
-    m_aarav_2 = Message(
-        conversation_id=direct_aarav.id,
-        sender_id=sansar.id,
+    m_liam_2 = Message(
+        conversation_id=direct_liam.id,
+        sender_id=alex.id,
         type="text",
-        body="Yes! Just seeded users, contacts, conversations, and messages.",
+        body="Yep! Stored in SQLite `sessions` table so logout revokes immediately.",
         status="read",
-        created_at=now - timedelta(hours=1),
+        created_at=now - timedelta(minutes=42),
+    )
+
+    m_hike_sys = Message(
+        conversation_id=group_hike.id,
+        sender_id=None,
+        type="system",
+        body="Noah Kim created the group",
+        status="read",
+        created_at=now - timedelta(days=2),
+    )
+    m_hike_1 = Message(
+        conversation_id=group_hike.id,
+        sender_id=noah.id,
+        type="text",
+        body="Trailhead meetup at 7:30 AM Saturday?",
+        status="read",
+        created_at=now - timedelta(hours=4),
+    )
+    m_hike_2 = Message(
+        conversation_id=group_hike.id,
+        sender_id=marcus.id,
+        type="text",
+        body="Count me in! Bringing extra water and snacks.",
+        status="read",
+        created_at=now - timedelta(hours=3),
+    )
+
+    m_priya_1 = Message(
+        conversation_id=direct_priya.id,
+        sender_id=priya.id,
+        type="text",
+        body="Reviewed the FastAPI schemas — clean separation between contacts and users.",
+        status="read",
+        created_at=now - timedelta(hours=5, minutes=10),
+    )
+    m_priya_2 = Message(
+        conversation_id=direct_priya.id,
+        sender_id=alex.id,
+        type="text",
+        body="Thanks Priya! Next up is Settings & Dark Mode.",
+        status="delivered",
+        created_at=now - timedelta(hours=5),
+    )
+
+    m_elena_1 = Message(
+        conversation_id=direct_elena.id,
+        sender_id=alex.id,
+        type="text",
+        body="Safe flight to London! Ping when you land.",
+        status="read",
+        created_at=now - timedelta(days=1, hours=2),
+    )
+    m_elena_2 = Message(
+        conversation_id=direct_elena.id,
+        sender_id=elena.id,
+        type="text",
+        body="Just landed at Heathrow — catch up tomorrow!",
+        status="read",
+        created_at=now - timedelta(days=1, hours=1),
     )
 
     session.add_all(
         [
-            m_tam_sys,
-            m_tam_1,
-            m_tam_2,
-            m_tam_3,
-            m_tam_4,
-            m_hi_sys,
-            m_hi_1,
-            m_note_1,
-            m_hello_sys,
-            m_hello_1,
-            m_aarav_1,
-            m_aarav_2,
+            m_maya_sys,
+            m_maya_1,
+            m_maya_2,
+            m_maya_3,
+            m_maya_4,
+            m_eng_sys,
+            m_eng_1,
+            m_eng_2,
+            m_eng_3,
+            m_note_alex_1,
+            m_note_maya_1,
+            m_design_sys,
+            m_design_1,
+            m_design_2,
+            m_design_3,
+            m_liam_1,
+            m_liam_2,
+            m_hike_sys,
+            m_hike_1,
+            m_hike_2,
+            m_priya_1,
+            m_priya_2,
+            m_elena_1,
+            m_elena_2,
         ]
     )
     await session.flush()
@@ -249,87 +429,155 @@ async def seed_database(session: AsyncSession) -> bool:
     # 5. Seed Conversation Memberships
     session.add_all(
         [
-            # Direct: Sansar <-> Tamanjot (Sansar has read up to m_tam_2, leaving 2 unread)
+            # Direct: Alex <-> Maya (Alex has 2 unread messages)
             ConversationMember(
-                conversation_id=direct_tamanjot.id,
-                user_id=sansar.id,
+                conversation_id=direct_maya.id,
+                user_id=alex.id,
                 role="member",
-                last_read_message_id=m_tam_2.id,
+                last_read_message_id=m_maya_2.id,
             ),
             ConversationMember(
-                conversation_id=direct_tamanjot.id,
-                user_id=tamanjot.id,
-                role="member",
-                last_read_message_id=m_tam_4.id,
-            ),
-            # Group: hi
-            ConversationMember(
-                conversation_id=group_hi.id,
-                user_id=sansar.id,
-                role="admin",
-                last_read_message_id=m_hi_1.id,
-            ),
-            ConversationMember(
-                conversation_id=group_hi.id,
-                user_id=aarav.id,
-                role="member",
-                last_read_message_id=m_hi_sys.id,
-            ),
-            ConversationMember(
-                conversation_id=group_hi.id,
+                conversation_id=direct_maya.id,
                 user_id=maya.id,
                 role="member",
-                last_read_message_id=m_hi_sys.id,
+                last_read_message_id=m_maya_4.id,
+            ),
+            # Group: Core Engineering (Alex has 1 unread message from Noah)
+            ConversationMember(
+                conversation_id=group_eng.id,
+                user_id=alex.id,
+                role="admin",
+                last_read_message_id=m_eng_2.id,
+            ),
+            ConversationMember(
+                conversation_id=group_eng.id,
+                user_id=liam.id,
+                role="member",
+                last_read_message_id=m_eng_3.id,
+            ),
+            ConversationMember(
+                conversation_id=group_eng.id,
+                user_id=priya.id,
+                role="member",
+                last_read_message_id=m_eng_1.id,
+            ),
+            ConversationMember(
+                conversation_id=group_eng.id,
+                user_id=noah.id,
+                role="member",
+                last_read_message_id=m_eng_3.id,
             ),
             # Note to Self
             ConversationMember(
-                conversation_id=note_to_self.id,
-                user_id=sansar.id,
+                conversation_id=note_alex.id,
+                user_id=alex.id,
                 role="admin",
-                last_read_message_id=m_note_1.id,
-            ),
-            # Group: hello
-            ConversationMember(
-                conversation_id=group_hello.id,
-                user_id=sansar.id,
-                role="admin",
-                last_read_message_id=m_hello_1.id,
+                last_read_message_id=m_note_alex_1.id,
             ),
             ConversationMember(
-                conversation_id=group_hello.id,
-                user_id=tamanjot.id,
+                conversation_id=note_maya.id,
+                user_id=maya.id,
+                role="admin",
+                last_read_message_id=m_note_maya_1.id,
+            ),
+            # Group: Design & Product
+            ConversationMember(
+                conversation_id=group_design.id,
+                user_id=maya.id,
+                role="admin",
+                last_read_message_id=m_design_3.id,
+            ),
+            ConversationMember(
+                conversation_id=group_design.id,
+                user_id=alex.id,
                 role="member",
-                last_read_message_id=m_hello_sys.id,
+                last_read_message_id=m_design_3.id,
             ),
             ConversationMember(
-                conversation_id=group_hello.id,
+                conversation_id=group_design.id,
+                user_id=sofia.id,
+                role="member",
+                last_read_message_id=m_design_2.id,
+            ),
+            ConversationMember(
+                conversation_id=group_design.id,
                 user_id=elena.id,
                 role="member",
-                last_read_message_id=m_hello_sys.id,
+                last_read_message_id=m_design_1.id,
             ),
-            # Direct: Sansar <-> Aarav
+            # Direct: Alex <-> Liam
             ConversationMember(
-                conversation_id=direct_aarav.id,
-                user_id=sansar.id,
+                conversation_id=direct_liam.id,
+                user_id=alex.id,
                 role="member",
-                last_read_message_id=m_aarav_2.id,
+                last_read_message_id=m_liam_2.id,
             ),
             ConversationMember(
-                conversation_id=direct_aarav.id,
-                user_id=aarav.id,
+                conversation_id=direct_liam.id,
+                user_id=liam.id,
                 role="member",
-                last_read_message_id=m_aarav_2.id,
+                last_read_message_id=m_liam_2.id,
+            ),
+            # Group: Weekend Hike
+            ConversationMember(
+                conversation_id=group_hike.id,
+                user_id=noah.id,
+                role="admin",
+                last_read_message_id=m_hike_2.id,
+            ),
+            ConversationMember(
+                conversation_id=group_hike.id,
+                user_id=alex.id,
+                role="member",
+                last_read_message_id=m_hike_2.id,
+            ),
+            ConversationMember(
+                conversation_id=group_hike.id,
+                user_id=maya.id,
+                role="member",
+                last_read_message_id=m_hike_1.id,
+            ),
+            ConversationMember(
+                conversation_id=group_hike.id,
+                user_id=marcus.id,
+                role="member",
+                last_read_message_id=m_hike_2.id,
+            ),
+            # Direct: Alex <-> Priya
+            ConversationMember(
+                conversation_id=direct_priya.id,
+                user_id=alex.id,
+                role="member",
+                last_read_message_id=m_priya_2.id,
+            ),
+            ConversationMember(
+                conversation_id=direct_priya.id,
+                user_id=priya.id,
+                role="member",
+                last_read_message_id=m_priya_1.id,
+            ),
+            # Direct: Alex <-> Elena
+            ConversationMember(
+                conversation_id=direct_elena.id,
+                user_id=alex.id,
+                role="member",
+                last_read_message_id=m_elena_2.id,
+            ),
+            ConversationMember(
+                conversation_id=direct_elena.id,
+                user_id=elena.id,
+                role="member",
+                last_read_message_id=m_elena_2.id,
             ),
         ]
     )
 
-    # 6. Seed a sample reaction
-    session.add(
-        MessageReaction(
-            message_id=m_aarav_2.id,
-            user_id=aarav.id,
-            emoji="👍",
-        )
+    # 6. Seed Sample Reactions
+    session.add_all(
+        [
+            MessageReaction(message_id=m_liam_2.id, user_id=liam.id, emoji="👍"),
+            MessageReaction(message_id=m_design_3.id, user_id=maya.id, emoji="❤️"),
+        ]
     )
 
     await session.commit()
