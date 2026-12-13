@@ -474,9 +474,9 @@ export function SettingsPane({ onBackToChats }: { onBackToChats: () => void }) {
                     End-to-End Encryption (Simulated)
                   </div>
                   <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                    Messages in this assignment clone simulate Signal&apos;s E2EE
-                    safety numbers. Open any 1:1 chat identity card to inspect
-                    and verify safety numbers.
+                    Messages in this Signal app simulate E2EE safety numbers.
+                    Open any 1:1 chat identity card to inspect and verify safety
+                    numbers.
                   </p>
                 </div>
               </div>

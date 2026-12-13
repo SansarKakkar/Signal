@@ -5,7 +5,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Signal",
-  description: "Signal Desktop Clone — Secure Messaging Platform",
+  description: "Signal — Secure Messaging Platform",
 };
 
 export default function RootLayout({

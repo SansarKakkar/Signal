@@ -1,6 +1,6 @@
-# Signal Clone — Secure Messaging Platform
+# Signal — Secure Messaging Platform
 
-A fullstack clone of **Signal Messenger Desktop** built with **Next.js (TypeScript)**, **FastAPI (Python)**, **SQLite (SQLAlchemy Async)**, and **native WebSockets**. Designed to replicate Signal's 3-pane layout, typography, message bubbles, read receipts, group admin workflows, dark mode, and privacy-focused UX.
+A fullstack web implementation of **Signal Messenger Desktop** built with **Next.js (TypeScript)**, **FastAPI (Python)**, **SQLite (SQLAlchemy Async)**, and **native WebSockets**. Designed to replicate Signal's 3-pane layout, typography, message bubbles, read receipts, group admin workflows, dark mode, and privacy-focused UX.
 
 ---
 

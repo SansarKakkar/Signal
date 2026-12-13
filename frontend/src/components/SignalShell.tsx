@@ -655,7 +655,7 @@ export function SignalShell() {
             </div>
             <h2 className="mt-4 text-lg font-semibold">Calls — Coming Soon</h2>
             <p className="mt-1 max-w-sm text-xs text-[var(--text-secondary)]">
-              Encrypted voice and video calling are mocked as a placeholder in this Signal clone.
+              Encrypted voice and video calling are mocked as a placeholder in Signal.
             </p>
             <button
               type="button"
