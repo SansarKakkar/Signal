@@ -87,4 +87,19 @@ export type WsServerEvent =
       user_id: string;
       is_online: boolean;
       last_seen_at: string;
+    }
+  | {
+      type: "group.updated";
+      conversation_id: string;
     };
+
+export interface GroupMember {
+  user: User;
+  role: "admin" | "member";
+  joined_at: string;
+}
+
+export interface GroupDetailsResponse {
+  conversation: ConversationSummary;
+  members: GroupMember[];
+}

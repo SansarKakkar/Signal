@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { ChatListSidebar } from "@/components/ChatListSidebar";
 import { ChatPane } from "@/components/ChatPane";
+import { CreateGroupModal } from "@/components/CreateGroupModal";
+import { GroupInfoDrawer } from "@/components/GroupInfoDrawer";
 import { LeftRail, type RailTab } from "@/components/LeftRail";
 import { NewChatModal } from "@/components/NewChatModal";
 import { LockIcon, PhoneIcon } from "@/components/SignalIcons";
@@ -32,6 +34,9 @@ export function SignalShell() {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [loading, setLoading] = useState(true);
   const [showNewChat, setShowNewChat] = useState(false);
+  const [showCreateGroup, setShowCreateGroup] = useState(false);
+  const [showGroupInfo, setShowGroupInfo] = useState(false);
+  const [groupRefreshSignal, setGroupRefreshSignal] = useState(0);
 
   // Feature 4: Real-time chat state
   const [messages, setMessages] = useState<MessageItem[]>([]);
@@ -88,6 +93,7 @@ export function SignalShell() {
     setMessagesLoading(true);
     setFirstUnreadId(null);
     setUnreadDividerCount(0);
+    setShowGroupInfo(false);
 
     getMessages(selectedId)
       .then((res) => {
@@ -318,6 +324,14 @@ export function SignalShell() {
             };
           })
         );
+      } else if (event.type === "group.updated") {
+        loadConversations();
+        if (selectedIdRef.current === event.conversation_id) {
+          setGroupRefreshSignal((n) => n + 1);
+          getMessages(event.conversation_id)
+            .then((res) => setMessages(res.messages))
+            .catch(() => {});
+        }
       }
     }
 
@@ -462,6 +476,7 @@ export function SignalShell() {
           onToggleUnreadOnly={() => setUnreadOnly((prev) => !prev)}
           onSelectConversation={(conv) => setSelectedId(conv.id)}
           onOpenNewChat={() => setShowNewChat(true)}
+          onOpenNewGroup={() => setShowCreateGroup(true)}
           onOpenSettings={() => setActiveTab("settings")}
           onSignOut={signOut}
         />
@@ -558,19 +573,36 @@ export function SignalShell() {
         )}
 
         {activeTab === "chats" && selectedConv && (
-          <ChatPane
-            currentUserId={user.id}
-            conversation={selectedConv}
-            messages={messages}
-            loading={messagesLoading}
-            firstUnreadMessageId={firstUnreadId}
-            unreadDividerCount={unreadDividerCount}
-            typingUsers={activeTypingUsers}
-            wsConnected={wsConnected}
-            onSendMessage={handleSendMessage}
-            onTypingChange={handleTypingChange}
-            onOpenCallsPlaceholder={() => setActiveTab("calls")}
-          />
+          <div className="flex flex-1 min-h-0 min-w-0">
+            <ChatPane
+              currentUserId={user.id}
+              conversation={selectedConv}
+              messages={messages}
+              loading={messagesLoading}
+              firstUnreadMessageId={firstUnreadId}
+              unreadDividerCount={unreadDividerCount}
+              typingUsers={activeTypingUsers}
+              wsConnected={wsConnected}
+              onSendMessage={handleSendMessage}
+              onTypingChange={handleTypingChange}
+              onOpenCallsPlaceholder={() => setActiveTab("calls")}
+              onToggleGroupInfo={() => setShowGroupInfo((prev) => !prev)}
+            />
+            {selectedConv.type === "group" && showGroupInfo && (
+              <GroupInfoDrawer
+                conversationId={selectedConv.id}
+                currentUserId={user.id}
+                refreshSignal={groupRefreshSignal}
+                onClose={() => setShowGroupInfo(false)}
+                onGroupMutated={loadConversations}
+                onLeftGroup={(leftId) => {
+                  setConversations((prev) => prev.filter((c) => c.id !== leftId));
+                  setSelectedId(null);
+                  loadConversations();
+                }}
+              />
+            )}
+          </div>
         )}
       </main>
 
@@ -580,6 +612,15 @@ export function SignalShell() {
           currentUser={user}
           onClose={() => setShowNewChat(false)}
           onSelectConversation={handleSelectFromModal}
+          onOpenNewGroup={() => setShowCreateGroup(true)}
+        />
+      )}
+
+      {/* Create Group Modal */}
+      {showCreateGroup && (
+        <CreateGroupModal
+          onClose={() => setShowCreateGroup(false)}
+          onGroupCreated={handleSelectFromModal}
         />
       )}
     </div>

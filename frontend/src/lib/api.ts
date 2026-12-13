@@ -7,6 +7,7 @@ import type {
 import type {
   Contact,
   ConversationSummary,
+  GroupDetailsResponse,
   MessageItem,
   MessageListResponse,
   UserSearchResult,
@@ -201,3 +202,49 @@ export function getWebSocketUrl(token: string): string {
   const wsBase = API_BASE_URL.replace(/^http/i, "ws");
   return `${wsBase}/ws?token=${encodeURIComponent(token)}`;
 }
+
+// Group endpoints
+export const createGroup = (name: string, memberIds: string[]) =>
+  apiFetch<ConversationSummary>("/api/conversations/group", {
+    method: "POST",
+    body: JSON.stringify({ name, member_ids: memberIds }),
+  });
+
+export const getGroupDetails = (conversationId: string) =>
+  apiFetch<GroupDetailsResponse>(`/api/conversations/${conversationId}/details`);
+
+export const renameGroup = (conversationId: string, name: string) =>
+  apiFetch<ConversationSummary>(`/api/conversations/${conversationId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ name }),
+  });
+
+export const addGroupMembers = (conversationId: string, userIds: string[]) =>
+  apiFetch<GroupDetailsResponse>(
+    `/api/conversations/${conversationId}/members`,
+    {
+      method: "POST",
+      body: JSON.stringify({ user_ids: userIds }),
+    }
+  );
+
+export const updateGroupMemberRole = (
+  conversationId: string,
+  userId: string,
+  role: "admin" | "member"
+) =>
+  apiFetch<GroupDetailsResponse>(
+    `/api/conversations/${conversationId}/members/${userId}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ role }),
+    }
+  );
+
+export const removeGroupMember = (conversationId: string, userId: string) =>
+  apiFetch<{ status: string }>(
+    `/api/conversations/${conversationId}/members/${userId}`,
+    {
+      method: "DELETE",
+    }
+  );

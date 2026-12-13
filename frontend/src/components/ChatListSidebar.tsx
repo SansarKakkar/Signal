@@ -26,6 +26,7 @@ interface ChatListSidebarProps {
   onToggleUnreadOnly: () => void;
   onSelectConversation: (conv: ConversationSummary) => void;
   onOpenNewChat: () => void;
+  onOpenNewGroup: () => void;
   onOpenSettings: () => void;
   onSignOut: () => void;
 }
@@ -67,6 +68,7 @@ export function ChatListSidebar({
   onToggleUnreadOnly,
   onSelectConversation,
   onOpenNewChat,
+  onOpenNewGroup,
   onOpenSettings,
   onSignOut,
 }: ChatListSidebarProps) {
@@ -113,6 +115,16 @@ export function ChatListSidebar({
                 className="w-full px-3.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
               >
                 New chat / contact
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenNewGroup();
+                }}
+                className="w-full px-3.5 py-2 text-left text-[var(--text-primary)] hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                New group
               </button>
               <button
                 type="button"

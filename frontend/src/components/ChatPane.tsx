@@ -39,6 +39,7 @@ interface ChatPaneProps {
   onSendMessage: (body: string) => void;
   onTypingChange: (isTyping: boolean) => void;
   onOpenCallsPlaceholder: () => void;
+  onToggleGroupInfo?: () => void;
 }
 
 const QUICK_EMOJIS = [
@@ -75,6 +76,7 @@ export function ChatPane({
   onSendMessage,
   onTypingChange,
   onOpenCallsPlaceholder,
+  onToggleGroupInfo,
 }: ChatPaneProps) {
   const [draft, setDraft] = useState("");
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -161,7 +163,14 @@ export function ChatPane({
     <div className="flex flex-1 flex-col bg-[var(--bg-chat)] min-w-0 relative">
       {/* Top Chat Header */}
       <header className="flex h-[58px] shrink-0 items-center justify-between border-b border-[var(--border-hairline)] px-5">
-        <div className="flex items-center gap-3 min-w-0">
+        <div
+          onClick={
+            conversation.type === "group" ? onToggleGroupInfo : undefined
+          }
+          className={`flex items-center gap-3 min-w-0 ${
+            conversation.type === "group" ? "cursor-pointer" : ""
+          }`}
+        >
           {conversation.type === "note_to_self" ? (
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#E3E5EA]">
               <NoteToSelfIcon className="h-4 w-4" />
@@ -241,10 +250,18 @@ export function ChatPane({
           </button>
           <button
             type="button"
-            onClick={() =>
-              setToast("Group info & disappearing timers arrive in Features 5–7.")
+            onClick={() => {
+              if (conversation.type === "group" && onToggleGroupInfo) {
+                onToggleGroupInfo();
+              } else {
+                setToast("Conversation settings arrive in Features 6–7.");
+              }
+            }}
+            title={
+              conversation.type === "group"
+                ? "Group details & members"
+                : "Conversation details"
             }
-            title="Conversation details"
             className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer"
           >
             <MoreDotsIcon className="h-[18px] w-[18px]" />
@@ -325,11 +342,22 @@ export function ChatPane({
 
             <p className="mt-2 text-xs text-[var(--text-secondary)]">
               {conversation.type === "group"
-                ? `${conversation.member_count} group members`
+                ? conversation.member_count <= 1
+                  ? "No other group members yet"
+                  : `${conversation.member_count} group members`
                 : conversation.type === "note_to_self"
                   ? "Private notes synced to your account"
                   : "End-to-end encrypted (simulated)"}
             </p>
+            {conversation.type === "group" && onToggleGroupInfo && (
+              <button
+                type="button"
+                onClick={onToggleGroupInfo}
+                className="mt-2.5 text-xs font-medium text-[var(--signal-blue)] hover:underline cursor-pointer"
+              >
+                View members &amp; group info
+              </button>
+            )}
           </div>
         )}
 

@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -158,3 +159,43 @@ class MarkReadRequest(BaseModel):
     """Optional payload specifying the latest message read by the user."""
 
     last_message_id: str | None = None
+
+
+class GroupMemberPublic(BaseModel):
+    """Group member entry with role and presence details."""
+
+    user: UserPublic
+    role: str
+    joined_at: datetime
+
+
+class GroupDetailsResponse(BaseModel):
+    """Full group metadata and member roster."""
+
+    conversation: ConversationSummary
+    members: list[GroupMemberPublic]
+
+
+class CreateGroupRequest(BaseModel):
+    """Payload for creating a new group conversation."""
+
+    name: str = Field(min_length=1, max_length=120)
+    member_ids: list[str] = Field(default_factory=list)
+
+
+class UpdateGroupRequest(BaseModel):
+    """Payload for updating group metadata (admin only)."""
+
+    name: str = Field(min_length=1, max_length=120)
+
+
+class AddGroupMembersRequest(BaseModel):
+    """Payload for adding one or more users to a group (admin only)."""
+
+    user_ids: list[str] = Field(min_length=1)
+
+
+class UpdateMemberRoleRequest(BaseModel):
+    """Payload for promoting or demoting a group member (admin only)."""
+
+    role: Literal["admin", "member"]

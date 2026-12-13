@@ -2,7 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
-import { NoteToSelfIcon, SearchIcon, VerifiedCheckIcon } from "@/components/SignalIcons";
+import {
+  GroupAvatarIcon,
+  NoteToSelfIcon,
+  SearchIcon,
+  VerifiedCheckIcon,
+} from "@/components/SignalIcons";
 import {
   addContact,
   deleteContact,
@@ -22,12 +27,14 @@ interface NewChatModalProps {
   currentUser: User;
   onClose: () => void;
   onSelectConversation: (conv: ConversationSummary) => void;
+  onOpenNewGroup: () => void;
 }
 
 export function NewChatModal({
   currentUser,
   onClose,
   onSelectConversation,
+  onOpenNewGroup,
 }: NewChatModalProps) {
   const [query, setQuery] = useState("");
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -229,27 +236,51 @@ export function NewChatModal({
 
         {/* Scrollable Results */}
         <div className="flex-1 overflow-y-auto px-3 py-2.5 space-y-4">
-          {/* Note to Self Quick Row */}
+          {/* New Group & Note to Self Quick Rows */}
           {!query.trim() && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => handleStartChat(currentUser.id)}
-              className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-[var(--bg-hover)] cursor-pointer"
-            >
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E3E5EA] text-[var(--text-primary)]">
-                <NoteToSelfIcon className="h-5 w-5" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1 text-sm font-medium text-[var(--text-primary)]">
-                  <span>Note to Self</span>
-                  <VerifiedCheckIcon className="h-3.5 w-3.5 text-[var(--signal-blue)]" />
+            <div className="space-y-1">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  onClose();
+                  onOpenNewGroup();
+                }}
+                className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#DCD9D0] text-[#4E4C46]">
+                  <GroupAvatarIcon className="h-5 w-5" />
                 </div>
-                <div className="text-xs text-[var(--text-secondary)]">
-                  Messages saved for yourself
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium text-[var(--text-primary)]">
+                    New Group
+                  </div>
+                  <div className="text-xs text-[var(--text-secondary)]">
+                    Start a group chat with multiple members
+                  </div>
                 </div>
-              </div>
-            </button>
+              </button>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleStartChat(currentUser.id)}
+                className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-[var(--bg-hover)] cursor-pointer"
+              >
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E3E5EA] text-[var(--text-primary)]">
+                  <NoteToSelfIcon className="h-5 w-5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1 text-sm font-medium text-[var(--text-primary)]">
+                    <span>Note to Self</span>
+                    <VerifiedCheckIcon className="h-3.5 w-3.5 text-[var(--signal-blue)]" />
+                  </div>
+                  <div className="text-xs text-[var(--text-secondary)]">
+                    Messages saved for yourself
+                  </div>
+                </div>
+              </button>
+            </div>
           )}
 
           {/* Saved Contacts */}
