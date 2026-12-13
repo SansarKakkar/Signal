@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type RefObject } from "react";
 import { Avatar } from "@/components/Avatar";
 import {
   ComposeIcon,
@@ -29,6 +29,7 @@ interface ChatListSidebarProps {
   onOpenNewGroup: () => void;
   onOpenSettings: () => void;
   onSignOut: () => void;
+  searchInputRef?: RefObject<HTMLInputElement | null>;
 }
 
 function ConversationAvatar({ conv }: { conv: ConversationSummary }) {
@@ -71,11 +72,12 @@ export function ChatListSidebar({
   onOpenNewGroup,
   onOpenSettings,
   onSignOut,
+  searchInputRef,
 }: ChatListSidebarProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
-    <section className="flex w-[310px] shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)]">
+    <section className="flex w-full md:w-[310px] shrink-0 flex-col border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)]">
       {/* Header Row */}
       <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
         <h2 className="text-[20px] font-semibold tracking-tight text-[var(--text-primary)]">
@@ -157,10 +159,11 @@ export function ChatListSidebar({
         <div className="flex flex-1 items-center gap-2 rounded-full bg-[var(--bg-input)] px-3 py-1.5 border border-transparent focus-within:border-[var(--signal-blue)]">
           <SearchIcon className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
           <input
+            ref={searchInputRef}
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Search"
+            placeholder="Search (Ctrl+K)"
             className="w-full bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] outline-none"
           />
           {searchQuery && (

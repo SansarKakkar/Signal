@@ -35,8 +35,22 @@ export interface ConversationSummary {
   other_user: User | null;
   member_count: number;
   unread_count: number;
+  disappearing_ttl: number | null;
   last_message: MessagePreview | null;
   updated_at: string;
+}
+
+export interface ReactionItem {
+  user_id: string;
+  user_name: string;
+  emoji: string;
+}
+
+export interface ReplyPreview {
+  id: string;
+  sender_name: string | null;
+  body: string;
+  type: string;
 }
 
 export interface MessageItem {
@@ -47,8 +61,11 @@ export interface MessageItem {
   type: "text" | "system" | "attachment";
   body: string;
   reply_to_id: string | null;
+  reply_to: ReplyPreview | null;
   attachment_url: string | null;
   status: MessageStatus;
+  expires_at: string | null;
+  reactions: ReactionItem[];
   created_at: string;
   client_temp_id?: string | null;
 }
@@ -57,6 +74,12 @@ export interface MessageListResponse {
   messages: MessageItem[];
   first_unread_message_id: string | null;
   unread_count: number;
+}
+
+export interface UploadResponse {
+  url: string;
+  filename: string;
+  content_type: string;
 }
 
 export type WsServerEvent =
@@ -77,6 +100,12 @@ export type WsServerEvent =
       last_read_message_id: string;
     }
   | {
+      type: "message.reaction";
+      conversation_id: string;
+      message_id: string;
+      reactions: ReactionItem[];
+    }
+  | {
       type: "typing.start" | "typing.stop";
       conversation_id: string;
       user_id: string;
@@ -91,6 +120,11 @@ export type WsServerEvent =
   | {
       type: "group.updated";
       conversation_id: string;
+    }
+  | {
+      type: "conversation.disappearing";
+      conversation_id: string;
+      disappearing_ttl: number | null;
     };
 
 export interface GroupMember {

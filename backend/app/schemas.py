@@ -120,8 +120,26 @@ class ConversationSummary(BaseModel):
     other_user: UserPublic | None = None
     member_count: int = 1
     unread_count: int = 0
+    disappearing_ttl: int | None = None
     last_message: MessagePreview | None = None
     updated_at: datetime
+
+
+class ReactionPublic(BaseModel):
+    """Emoji reaction on a message."""
+
+    user_id: str
+    user_name: str
+    emoji: str
+
+
+class ReplyPreview(BaseModel):
+    """Compact quoted message preview embedded in a reply."""
+
+    id: str
+    sender_name: str | None = None
+    body: str
+    type: str
 
 
 class MessagePublic(BaseModel):
@@ -134,8 +152,11 @@ class MessagePublic(BaseModel):
     type: str
     body: str
     reply_to_id: str | None = None
+    reply_to: ReplyPreview | None = None
     attachment_url: str | None = None
     status: str
+    expires_at: datetime | None = None
+    reactions: list[ReactionPublic] = Field(default_factory=list)
     created_at: datetime
     client_temp_id: str | None = None
 
@@ -149,16 +170,40 @@ class MessageListResponse(BaseModel):
 
 
 class SendMessageRequest(BaseModel):
-    """Payload for sending a text message via REST."""
+    """Payload for sending a text or attachment message via REST."""
 
-    body: str = Field(min_length=1, max_length=4000)
+    body: str = Field(default="", max_length=4000)
+    reply_to_id: str | None = None
+    attachment_url: str | None = None
+    message_type: Literal["text", "attachment"] = "text"
     client_temp_id: str | None = None
 
 
+class ToggleReactionRequest(BaseModel):
+    """Payload for adding, changing, or toggling off an emoji reaction."""
+
+    emoji: str = Field(min_length=1, max_length=16)
+
+
+class DisappearingTimerRequest(BaseModel):
+    """Payload for configuring disappearing messages TTL in seconds (None = Off)."""
+
+    ttl_seconds: int | None = Field(default=None, ge=5, le=604800)
+
+
+class UploadResponse(BaseModel):
+    """Metadata returned after uploading an image or file attachment."""
+
+    url: str
+    filename: str
+    content_type: str
+
+
 class MarkReadRequest(BaseModel):
-    """Optional payload specifying the latest message read by the user."""
+    """Optional payload specifying the latest message read and whether to send a receipt."""
 
     last_message_id: str | None = None
+    send_receipt: bool = True
 
 
 class GroupMemberPublic(BaseModel):

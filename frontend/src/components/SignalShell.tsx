@@ -17,6 +17,8 @@ import {
   getWebSocketUrl,
   markConversationRead,
   sendMessageRest,
+  setDisappearingTimer,
+  toggleReaction,
 } from "@/lib/api";
 import type {
   ConversationSummary,
@@ -40,7 +42,7 @@ export function SignalShell() {
   const [showGroupInfo, setShowGroupInfo] = useState(false);
   const [groupRefreshSignal, setGroupRefreshSignal] = useState(0);
 
-  // Feature 4: Real-time chat state
+  // Real-time chat state
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [firstUnreadId, setFirstUnreadId] = useState<string | null>(null);
@@ -59,6 +61,7 @@ export function SignalShell() {
   const selectedIdRef = useRef<string | null>(null);
   const activeTabRef = useRef<RailTab>("chats");
   const settingsRef = useRef(settings);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const typingTimeoutsRef = useRef<Record<string, ReturnType<typeof setTimeout>>>(
     {}
   );
@@ -81,13 +84,41 @@ export function SignalShell() {
     return () => clearTimeout(id);
   }, [incomingToast]);
 
+  // Global keyboard shortcuts: Ctrl/Cmd+K focuses search, Esc closes modals/drawers.
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setActiveTab("chats");
+        setSidebarVisible(true);
+        setTimeout(() => searchInputRef.current?.focus(), 20);
+      } else if (e.key === "Escape") {
+        setShowNewChat(false);
+        setShowCreateGroup(false);
+        setShowGroupInfo(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const loadConversations = useCallback(async () => {
     try {
       const list = await getConversations(searchQuery, unreadOnly);
-      setConversations(list);
+      setConversations(
+        list.map((c) =>
+          activeTabRef.current === "chats" && c.id === selectedIdRef.current
+            ? { ...c, unread_count: 0 }
+            : c
+        )
+      );
       setSelectedId((current) => {
         if (current && list.some((c) => c.id === current)) return current;
-        return list[0]?.id ?? null;
+        // On desktop auto-select first chat; on narrow mobile stay on chat list until tapped.
+        if (typeof window !== "undefined" && window.innerWidth >= 768) {
+          return list[0]?.id ?? null;
+        }
+        return null;
       });
     } catch {
       // Keep previous list on transient fetch failures.
@@ -125,14 +156,22 @@ export function SignalShell() {
         setFirstUnreadId(res.first_unread_message_id);
         setUnreadDividerCount(res.unread_count);
 
-        if (res.unread_count > 0 && settingsRef.current.readReceipts) {
-          const lastId = res.messages[res.messages.length - 1]?.id;
-          markConversationRead(selectedId, lastId).catch(() => {});
-          setConversations((prev) =>
-            prev.map((c) =>
-              c.id === selectedId ? { ...c, unread_count: 0 } : c
-            )
-          );
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === selectedId ? { ...c, unread_count: 0 } : c
+          )
+        );
+        setIncomingToast((prev) =>
+          prev?.conversationId === selectedId ? null : prev
+        );
+
+        const lastId = res.messages[res.messages.length - 1]?.id;
+        if (lastId && res.unread_count > 0) {
+          markConversationRead(
+            selectedId,
+            lastId,
+            settingsRef.current.readReceipts
+          ).catch(() => {});
         }
       })
       .catch(() => {
@@ -205,12 +244,13 @@ export function SignalShell() {
             return [...prev, msg];
           });
 
-          if (msg.sender_id !== user?.id && settingsRef.current.readReceipts) {
+          if (msg.sender_id !== user?.id) {
             wsRef.current?.send(
               JSON.stringify({
                 type: "message.read",
                 conversation_id: event.conversation_id,
                 last_message_id: msg.id,
+                send_receipt: settingsRef.current.readReceipts,
               })
             );
           }
@@ -226,14 +266,13 @@ export function SignalShell() {
             title: mode === "none" ? "Signal" : senderLabel,
             body:
               mode === "full"
-                ? msg.body
+                ? msg.body || "Attachment"
                 : mode === "name"
                   ? "Sent you a message"
                   : "New encrypted message",
           });
         }
 
-        // Update conversation preview, unread count, and move thread to top.
         setConversations((prev) => {
           const exists = prev.some((c) => c.id === event.conversation_id);
           if (!exists) {
@@ -253,7 +292,7 @@ export function SignalShell() {
                 sender_id: msg.sender_id,
                 sender_name: msg.sender_name,
                 type: msg.type,
-                body: msg.body,
+                body: msg.body || "Attachment",
                 status: msg.status,
                 created_at: msg.created_at,
               },
@@ -267,7 +306,6 @@ export function SignalShell() {
           return updated;
         });
 
-        // Clear sender's typing indicator once their message arrives.
         if (msg.sender_id) {
           setTypingByConv((prev) => {
             const convMap = prev[event.conversation_id];
@@ -313,6 +351,24 @@ export function SignalShell() {
             c.last_message &&
             c.last_message.sender_id === user?.id
               ? { ...c, last_message: { ...c.last_message, status: "read" } }
+              : c
+          )
+        );
+      } else if (event.type === "message.reaction") {
+        if (selectedIdRef.current === event.conversation_id) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === event.message_id
+                ? { ...m, reactions: event.reactions }
+                : m
+            )
+          );
+        }
+      } else if (event.type === "conversation.disappearing") {
+        setConversations((prev) =>
+          prev.map((c) =>
+            c.id === event.conversation_id
+              ? { ...c, disappearing_ttl: event.disappearing_ttl }
               : c
           )
         );
@@ -409,26 +465,46 @@ export function SignalShell() {
     setActiveTab("chats");
   }
 
-  async function handleSendMessage(body: string) {
+  async function handleSendMessage(payload: {
+    body: string;
+    replyTo?: MessageItem | null;
+    attachmentUrl?: string | null;
+    messageType?: "text" | "attachment";
+  }) {
     if (!selectedConv || !user) return;
     const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const nowIso = new Date().toISOString();
+    const expiresAt = selectedConv.disappearing_ttl
+      ? new Date(Date.now() + selectedConv.disappearing_ttl * 1000).toISOString()
+      : null;
 
     const optimistic: MessageItem = {
       id: tempId,
       conversation_id: selectedConv.id,
       sender_id: user.id,
       sender_name: user.display_name,
-      type: "text",
-      body,
-      reply_to_id: null,
-      attachment_url: null,
+      type: payload.attachmentUrl ? "attachment" : payload.messageType || "text",
+      body: payload.body,
+      reply_to_id: payload.replyTo?.id ?? null,
+      reply_to: payload.replyTo
+        ? {
+            id: payload.replyTo.id,
+            sender_name: payload.replyTo.sender_name,
+            body: payload.replyTo.body || "Attachment",
+            type: payload.replyTo.type,
+          }
+        : null,
+      attachment_url: payload.attachmentUrl ?? null,
       status: "sending",
+      expires_at: expiresAt,
+      reactions: [],
       created_at: nowIso,
       client_temp_id: tempId,
     };
 
     setMessages((prev) => [...prev, optimistic]);
+    setUnreadDividerCount(0);
+    setFirstUnreadId(null);
     setConversations((prev) => {
       const updated = prev.map((c) =>
         c.id === selectedConv.id
@@ -439,8 +515,8 @@ export function SignalShell() {
                 id: tempId,
                 sender_id: user.id,
                 sender_name: user.display_name,
-                type: "text" as const,
-                body,
+                type: optimistic.type,
+                body: payload.body || "Attachment",
                 status: "sent" as const,
                 created_at: nowIso,
               },
@@ -459,7 +535,10 @@ export function SignalShell() {
         JSON.stringify({
           type: "message.send",
           conversation_id: selectedConv.id,
-          body,
+          body: payload.body,
+          reply_to_id: payload.replyTo?.id ?? null,
+          attachment_url: payload.attachmentUrl ?? null,
+          message_type: payload.attachmentUrl ? "attachment" : "text",
           client_temp_id: tempId,
         })
       );
@@ -467,12 +546,43 @@ export function SignalShell() {
     }
 
     try {
-      const saved = await sendMessageRest(selectedConv.id, body, tempId);
+      const saved = await sendMessageRest(selectedConv.id, {
+        body: payload.body,
+        replyToId: payload.replyTo?.id ?? null,
+        attachmentUrl: payload.attachmentUrl ?? null,
+        messageType: payload.attachmentUrl ? "attachment" : "text",
+        clientTempId: tempId,
+      });
       setMessages((prev) =>
         prev.map((m) => (m.id === tempId ? saved : m))
       );
     } catch {
-      // Leave optimistic message visible if request fails; user can retry.
+      // Leave optimistic message visible if request fails.
+    }
+  }
+
+  async function handleToggleReaction(messageId: string, emoji: string) {
+    try {
+      const updated = await toggleReaction(messageId, emoji);
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === messageId ? { ...m, reactions: updated } : m
+        )
+      );
+    } catch {
+      // Ignore reaction errors on temp optimistic IDs.
+    }
+  }
+
+  async function handleSetDisappearingTimer(ttlSeconds: number | null) {
+    if (!selectedConv) return;
+    try {
+      const updated = await setDisappearingTimer(selectedConv.id, ttlSeconds);
+      setConversations((prev) =>
+        prev.map((c) => (c.id === updated.id ? updated : c))
+      );
+    } catch {
+      // Ignore transient errors.
     }
   }
 
@@ -506,27 +616,38 @@ export function SignalShell() {
         onToggleSidebar={() => setSidebarVisible((prev) => !prev)}
       />
 
-      {/* 2. Middle Sidebar (Chats list when activeTab === "chats") */}
+      {/* 2. Middle Sidebar (Chats list — hidden on mobile when a chat is open) */}
       {activeTab === "chats" && sidebarVisible && (
-        <ChatListSidebar
-          currentUserId={user.id}
-          conversations={conversations}
-          selectedId={selectedId}
-          searchQuery={searchQuery}
-          unreadOnly={unreadOnly}
-          loading={loading}
-          onSearchChange={setSearchQuery}
-          onToggleUnreadOnly={() => setUnreadOnly((prev) => !prev)}
-          onSelectConversation={(conv) => setSelectedId(conv.id)}
-          onOpenNewChat={() => setShowNewChat(true)}
-          onOpenNewGroup={() => setShowCreateGroup(true)}
-          onOpenSettings={() => setActiveTab("settings")}
-          onSignOut={signOut}
-        />
+        <div
+          className={`${
+            selectedConv ? "hidden md:flex" : "flex flex-1 md:flex-none"
+          } min-h-0`}
+        >
+          <ChatListSidebar
+            currentUserId={user.id}
+            conversations={conversations}
+            selectedId={selectedId}
+            searchQuery={searchQuery}
+            unreadOnly={unreadOnly}
+            loading={loading}
+            onSearchChange={setSearchQuery}
+            onToggleUnreadOnly={() => setUnreadOnly((prev) => !prev)}
+            onSelectConversation={(conv) => setSelectedId(conv.id)}
+            onOpenNewChat={() => setShowNewChat(true)}
+            onOpenNewGroup={() => setShowCreateGroup(true)}
+            onOpenSettings={() => setActiveTab("settings")}
+            onSignOut={signOut}
+            searchInputRef={searchInputRef}
+          />
+        </div>
       )}
 
       {/* 3. Right Content Pane */}
-      <main className="flex flex-1 flex-col bg-[var(--bg-chat)] min-w-0">
+      <main
+        className={`${
+          activeTab === "chats" && !selectedConv ? "hidden md:flex" : "flex"
+        } flex-1 flex-col bg-[var(--bg-chat)] min-w-0`}
+      >
         {activeTab === "calls" && (
           <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--bg-sidebar)] text-[var(--text-secondary)]">
@@ -578,7 +699,7 @@ export function SignalShell() {
               Select a chat to start messaging
             </h2>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              End-to-end encrypted (simulated) · SQLite persisted
+              End-to-end encrypted (simulated) · Press Ctrl+K to search
             </p>
           </div>
         )}
@@ -595,9 +716,12 @@ export function SignalShell() {
               typingUsers={activeTypingUsers}
               wsConnected={wsConnected}
               onSendMessage={handleSendMessage}
+              onToggleReaction={handleToggleReaction}
+              onSetDisappearingTimer={handleSetDisappearingTimer}
               onTypingChange={handleTypingChange}
               onOpenCallsPlaceholder={() => setActiveTab("calls")}
               onToggleGroupInfo={() => setShowGroupInfo((prev) => !prev)}
+              onBackMobile={() => setSelectedId(null)}
             />
             {selectedConv.type === "group" && showGroupInfo && (
               <GroupInfoDrawer

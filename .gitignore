@@ -5,6 +5,7 @@ backend/.venv/
 backend/*.db
 backend/*.sqlite3
 backend/.env
+backend/uploads/
 
 # Node / Next.js
 frontend/node_modules/

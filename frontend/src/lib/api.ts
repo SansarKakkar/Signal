@@ -10,6 +10,8 @@ import type {
   GroupDetailsResponse,
   MessageItem,
   MessageListResponse,
+  ReactionItem,
+  UploadResponse,
   UserSearchResult,
 } from "@/types/chat";
 
@@ -173,20 +175,72 @@ export const getMessages = (conversationId: string) =>
 
 export const sendMessageRest = (
   conversationId: string,
-  body: string,
-  clientTempId?: string
+  payload: {
+    body: string;
+    replyToId?: string | null;
+    attachmentUrl?: string | null;
+    messageType?: "text" | "attachment";
+    clientTempId?: string;
+  }
 ) =>
   apiFetch<MessageItem>(`/api/conversations/${conversationId}/messages`, {
     method: "POST",
     body: JSON.stringify({
-      body,
-      client_temp_id: clientTempId || undefined,
+      body: payload.body,
+      reply_to_id: payload.replyToId || undefined,
+      attachment_url: payload.attachmentUrl || undefined,
+      message_type: payload.messageType || "text",
+      client_temp_id: payload.clientTempId || undefined,
     }),
   });
 
+export const toggleReaction = (messageId: string, emoji: string) =>
+  apiFetch<ReactionItem[]>(`/api/messages/${messageId}/reactions`, {
+    method: "POST",
+    body: JSON.stringify({ emoji }),
+  });
+
+export const setDisappearingTimer = (
+  conversationId: string,
+  ttlSeconds: number | null
+) =>
+  apiFetch<ConversationSummary>(
+    `/api/conversations/${conversationId}/disappearing`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ ttl_seconds: ttlSeconds }),
+    }
+  );
+
+export async function uploadAttachment(file: File): Promise<UploadResponse> {
+  const token =
+    typeof window !== "undefined"
+      ? localStorage.getItem(TOKEN_STORAGE_KEY)
+      : null;
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await fetch(`${API_BASE_URL}/api/uploads`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    body: formData,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Upload failed (${response.status})`);
+  }
+  return response.json() as Promise<UploadResponse>;
+}
+
+export function resolveAttachmentUrl(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  return `${API_BASE_URL}${url}`;
+}
+
 export const markConversationRead = (
   conversationId: string,
-  lastMessageId?: string
+  lastMessageId?: string,
+  sendReceipt = true
 ) =>
   apiFetch<{ status: string; last_read_message_id: string | null }>(
     `/api/conversations/${conversationId}/read`,
@@ -194,6 +248,7 @@ export const markConversationRead = (
       method: "POST",
       body: JSON.stringify({
         last_message_id: lastMessageId || undefined,
+        send_receipt: sendReceipt,
       }),
     }
   );

@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +13,7 @@ from app.routers.auth import router as auth_router
 from app.routers.contacts import router as contacts_router
 from app.routers.conversations import router as conversations_router
 from app.routers.messages import router as messages_router
+from app.routers.uploads import UPLOADS_DIR, router as uploads_router
 from app.seed import seed_database
 
 
@@ -38,6 +40,10 @@ app.include_router(auth_router)
 app.include_router(contacts_router)
 app.include_router(conversations_router)
 app.include_router(messages_router)
+app.include_router(uploads_router)
+
+UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=str(UPLOADS_DIR)), name="uploads")
 
 
 @app.get("/api/health")

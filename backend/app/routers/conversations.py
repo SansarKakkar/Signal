@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -12,6 +12,7 @@ from app.schemas import (
     ConversationSummary,
     CreateGroupRequest,
     DirectConversationRequest,
+    DisappearingTimerRequest,
     GroupDetailsResponse,
     GroupMemberPublic,
     MessagePreview,
@@ -33,10 +34,12 @@ async def _compute_unread_count(
     last_read_message_id: str | None,
 ) -> int:
     """Count unread non-system messages sent by other users after last_read_message_id."""
+    now = datetime.now(timezone.utc)
     base_filter = [
         Message.conversation_id == conversation_id,
         Message.type != "system",
         Message.sender_id != current_user_id,
+        or_(Message.expires_at.is_(None), Message.expires_at > now),
     ]
 
     if last_read_message_id:
@@ -60,10 +63,14 @@ async def build_conversation_summary(
     members = conversation.members
     my_member = next((m for m in members if m.user_id == current_user.id), None)
 
+    now = datetime.now(timezone.utc)
     latest_msg = await db.scalar(
         select(Message)
         .options(selectinload(Message.sender))
-        .where(Message.conversation_id == conversation.id)
+        .where(
+            Message.conversation_id == conversation.id,
+            or_(Message.expires_at.is_(None), Message.expires_at > now),
+        )
         .order_by(Message.created_at.desc())
         .limit(1)
     )
@@ -121,6 +128,7 @@ async def build_conversation_summary(
         other_user=other_user_public,
         member_count=len(members),
         unread_count=unread_count,
+        disappearing_ttl=conversation.disappearing_ttl,
         last_message=last_preview,
         updated_at=conversation.updated_at,
     )
@@ -695,3 +703,75 @@ async def remove_or_leave_group(
 
     await _broadcast_group_event(conv, affected_user_ids, system_msg=sys_msg)
     return {"status": "removed"}
+
+
+def _format_ttl(seconds: int | None) -> str:
+    """Format disappearing message TTL for system notices."""
+    if not seconds:
+        return "Off"
+    if seconds < 60:
+        return f"{seconds}s"
+    if seconds < 3600:
+        return f"{seconds // 60}m"
+    if seconds < 86400:
+        return f"{seconds // 3600}h"
+    return f"{seconds // 86400}d"
+
+
+@router.patch("/{conversation_id}/disappearing", response_model=ConversationSummary)
+async def set_disappearing_timer(
+    conversation_id: str,
+    payload: DisappearingTimerRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> ConversationSummary:
+    """Enable, update, or disable disappearing messages for any conversation."""
+    conv = await db.scalar(
+        select(Conversation)
+        .options(selectinload(Conversation.members).selectinload(ConversationMember.user))
+        .execution_options(populate_existing=True)
+        .where(Conversation.id == conversation_id)
+    )
+    if not conv:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Conversation not found.",
+        )
+
+    if not any(m.user_id == current_user.id for m in conv.members):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not a member of this conversation.",
+        )
+
+    now = datetime.now(timezone.utc)
+    conv.disappearing_ttl = payload.ttl_seconds
+    conv.updated_at = now
+    notice_body = (
+        f"{current_user.display_name} set disappearing messages to {_format_ttl(payload.ttl_seconds)}"
+        if payload.ttl_seconds
+        else f"{current_user.display_name} turned off disappearing messages"
+    )
+    sys_msg = Message(
+        conversation_id=conv.id,
+        sender_id=None,
+        type="system",
+        body=notice_body,
+        status="read",
+        created_at=now,
+    )
+    db.add(sys_msg)
+    await db.commit()
+    await db.refresh(conv)
+
+    member_ids = [m.user_id for m in conv.members]
+    await _broadcast_group_event(conv, member_ids, system_msg=sys_msg)
+    await manager.broadcast_to_users(
+        member_ids,
+        {
+            "type": "conversation.disappearing",
+            "conversation_id": conv.id,
+            "disappearing_ttl": conv.disappearing_ttl,
+        },
+    )
+    return await build_conversation_summary(db, conv, current_user, {})
